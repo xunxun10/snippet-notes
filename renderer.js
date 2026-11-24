@@ -324,6 +324,11 @@ if(typeof window.electronAPI != 'undefined'){
                 ShowHistoryNoteList(notes_info);
             },
             "show-note-his-diff":function(his_note){
+                // 历史记录可能已被清理
+                if(!his_note){
+                    MyModal.Alert("历史笔记不存在或已被清理");
+                    return;
+                }
                 // 如果内容相同则提示
                 if(his_note.content == note_data.last_note.content){
                     MyModal.Alert("历史笔记与当前笔记最新保存内容相同");

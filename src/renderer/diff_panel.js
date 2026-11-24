@@ -31,19 +31,165 @@ function ShowDiff(pre_content, cur_content, title='note diff', diff_mode=null){
     var finalLineNo = 1;
 
     var diff;
-    // 如果cur_content末尾不是换行符，则两边各增加一个换行符
-    if(!/^\r?\n$/.test(cur_content)){
+    // 两边末尾不是换行符时各自补齐，保证按行配对时最后一行完整
+    if(!/\r?\n$/.test(pre_content)){
         pre_content += '\n';
+    }
+    if(!/\r?\n$/.test(cur_content)){
         cur_content += '\n';
     }
+
+    /**
+     * 按行分割文本并保留每行末尾的换行符（最后一行可能不带换行符）
+     */
+    function splitLinesWithEnd(text){
+        if(!text) return [];
+        return text.match(/[^\n]*\n|[^\n]+$/g) || [];
+    }
+
+    /**
+     * 向结果数组追加差异片段，相邻同类型片段合并
+     */
+    function appendDiffPart(parts, value, added, removed){
+        if(!value) return;
+        var last = parts[parts.length - 1];
+        if(last && !!last.added === added && !!last.removed === removed){
+            last.value += value;
+        }else{
+            parts.push({value: value, added: added, removed: removed});
+        }
+    }
+
+    // 差异计算的最大编辑距离：jsdiff 在差异较多时耗时急剧增长，超过上限时直接中止
+    var DIFF_MAX_EDIT_LENGTH = 1000;
+
+    /**
+     * 差异过大时的降级方案：逐行按下标对比，耗时与文本长度线性相关，保证界面不卡死
+     */
+    function fallbackLineDiff(pre_text, cur_text){
+        var pre_lines = splitLinesWithEnd(pre_text);
+        var cur_lines = splitLinesWithEnd(cur_text);
+        var result = [];
+        var count = Math.max(pre_lines.length, cur_lines.length);
+        for(var i = 0; i < count; i++){
+            var old_line = i < pre_lines.length ? pre_lines[i] : '';
+            var new_line = i < cur_lines.length ? cur_lines[i] : '';
+            if(old_line === new_line){
+                appendDiffPart(result, old_line, false, false);
+                continue;
+            }
+            if(old_line !== ''){
+                appendDiffPart(result, old_line, false, true);
+            }
+            if(new_line !== ''){
+                appendDiffPart(result, new_line, true, false);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 行级差异（带编辑距离上限），超限时降级为逐行对比
+     */
+    function safeDiffLines(pre_text, cur_text){
+        var parts = Diff.diffLines(pre_text, cur_text, {maxEditLength: DIFF_MAX_EDIT_LENGTH});
+        return parts || fallbackLineDiff(pre_text, cur_text);
+    }
+
+    /**
+     * 字符级差异的安全实现：先按行定位变更块，再仅对变更块内的行做字符级比对。
+     * jsdiff 的 diffChars 在两边内容差异较大时耗时急剧增长（几千字符即可卡死界面），
+     * 因此不能对整篇笔记直接调用。
+     */
+    function safeDiffChars(pre_text, cur_text){
+        var line_parts = safeDiffLines(pre_text, cur_text);
+        var result = [];
+        var removed_text = '';
+        var added_text = '';
+        // 单行过长时（如整段无换行的大文本）改用单词级比对，避免再次拖慢界面
+        var CHAR_DIFF_MAX_LEN = 800;
+        // 字符级细化耗时预算：超出后剩余的变更行只做整行标记，保证界面不长时间无响应
+        var REFINE_TIME_BUDGET_MS = 300;
+        var refine_start_time = Date.now();
+        var refine_disabled = false;
+
+        function flushChangedBlock(){
+            if(removed_text === '' && added_text === '') return;
+            var pre_lines = splitLinesWithEnd(removed_text);
+            var cur_lines = splitLinesWithEnd(added_text);
+            var count = Math.max(pre_lines.length, cur_lines.length);
+            for(var i = 0; i < count; i++){
+                var old_line = i < pre_lines.length ? pre_lines[i] : '';
+                var new_line = i < cur_lines.length ? cur_lines[i] : '';
+                if(old_line === ''){
+                    appendDiffPart(result, new_line, true, false);
+                    continue;
+                }
+                if(new_line === ''){
+                    appendDiffPart(result, old_line, false, true);
+                    continue;
+                }
+                if(old_line === new_line){
+                    appendDiffPart(result, old_line, false, false);
+                    continue;
+                }
+                if(!refine_disabled && Date.now() - refine_start_time > REFINE_TIME_BUDGET_MS){
+                    refine_disabled = true;
+                }
+                // 超出预算后不再做字符级细化，直接整行标记
+                if(refine_disabled){
+                    appendDiffPart(result, old_line, false, true);
+                    appendDiffPart(result, new_line, true, false);
+                    continue;
+                }
+                var diff_parts;
+                if(old_line.length + new_line.length > CHAR_DIFF_MAX_LEN){
+                    diff_parts = Diff.diffWords(old_line, new_line, {maxEditLength: DIFF_MAX_EDIT_LENGTH});
+                }else{
+                    diff_parts = Diff.diffChars(old_line, new_line, {maxEditLength: DIFF_MAX_EDIT_LENGTH});
+                }
+                // 细化失败时退化为整行标记
+                if(!diff_parts){
+                    appendDiffPart(result, old_line, false, true);
+                    appendDiffPart(result, new_line, true, false);
+                    continue;
+                }
+                for(var j = 0; j < diff_parts.length; j++){
+                    appendDiffPart(result, diff_parts[j].value, !!diff_parts[j].added, !!diff_parts[j].removed);
+                }
+            }
+            removed_text = '';
+            added_text = '';
+        }
+
+        for(var i = 0; i < line_parts.length; i++){
+            var part = line_parts[i];
+            if(part.added){
+                added_text += part.value;
+            }else if(part.removed){
+                removed_text += part.value;
+            }else{
+                flushChangedBlock();
+                appendDiffPart(result, part.value, false, false);
+            }
+        }
+        flushChangedBlock();
+        return result;
+    }
+
     // 根据比对模式计算差异
     function computeDiff(cur_mode){
         if(cur_mode == 'char'){
-            return Diff.diffChars(pre_content, cur_content);
+            return safeDiffChars(pre_content, cur_content);
         }else if(cur_mode == 'word'){
-            return Diff.diffWords(pre_content, cur_content);
+            // 内容很大时单词级比对同样可能卡顿，回退为行级比对
+            if(pre_content.length + cur_content.length > 40000){
+                return safeDiffLines(pre_content, cur_content);
+            }
+            return Diff.diffWords(pre_content, cur_content, {maxEditLength: DIFF_MAX_EDIT_LENGTH}) ||
+                   safeDiffLines(pre_content, cur_content);
         }
-        return Diff.diffLines(pre_content, cur_content);
+        return safeDiffLines(pre_content, cur_content);
     }
     diff = computeDiff(mode);
 
