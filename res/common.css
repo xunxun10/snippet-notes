@@ -763,3 +763,89 @@ legend {
     color: #409eff;
 }
 
+
+/* ===== 本地 md 文件模式：Ctrl+F 浮动查找框 ===== */
+#find-box{
+    display: none;
+    position: absolute;
+    right: 20px;
+    top: 44px;
+    z-index: 30;
+    padding: 5px 8px;
+    background: #fff;
+    border: 1px solid #dcdfe6;
+    border-radius: 6px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.14);
+    white-space: nowrap;
+    font-size: 13px;
+    line-height: 28px;
+}
+#find-input{
+    display: inline-block;
+    vertical-align: middle;
+    width: 200px;
+    height: 28px;
+    padding: 3px 8px;
+    border: 1px solid #c0c4cc;
+    border-radius: 4px;
+    outline: none;
+    font-size: 13px;
+    color: #303133;
+    background: #fff;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,.04);
+}
+#find-input:focus{
+    border-color: #80bdff;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,.06), 0 0 0 3px rgba(0,123,255,.1);
+}
+#find-input.no-match{
+    border-color: #f56c6c;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,.04), 0 0 0 3px rgba(245,108,108,.12);
+}
+#find-count{
+    display: inline-block;
+    vertical-align: middle;
+    min-width: 46px;
+    margin: 0 4px 0 8px;
+    text-align: center;
+    color: #909399;
+    font-size: 12px;
+}
+.find-btn{
+    display: inline-block;
+    vertical-align: middle;
+    width: 26px;
+    height: 26px;
+    line-height: 26px;
+    margin-left: 2px;
+    text-align: center;
+    color: #909399;
+    border-radius: 4px;
+    text-decoration: none !important;
+}
+.find-btn:hover{
+    background: #f0f2f5;
+    color: #303133;
+}
+#find-case{
+    font-size: 13px;
+    font-weight: 700;
+}
+#find-case.active{
+    background: #eaf2ff;
+    color: #409eff;
+}
+/* 文本模式下点亮匹配所在行的行号 */
+.last-note-gutter .gutter-line.find-line{
+    background: #ffe58f;
+    color: #303133;
+    border-radius: 2px;
+}
+/* md 编辑器内查找高亮（CSS Custom Highlight API，不修改 DOM） */
+::highlight(find-match){
+    background-color: #ffe58f;
+}
+::highlight(find-active){
+    background-color: #ff9632;
+    color: #1c1c1c;
+}

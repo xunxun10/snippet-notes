@@ -1193,6 +1193,8 @@ function ShowMdEditor(restore){
         // 尚未创建（BindFollow 找不到滚动容器会直接跳过），且 markdownUpdated 在初次
         // 创建时不触发，本地文件模式打开首个文件后目录将完全失去跟随
         MdToc.bind();
+        // 查找框打开时，编辑器重建后旧 Range 已失效，重新计算匹配
+        if(window.FindBox){ FindBox.refresh(); }
     });
 }
 function HideMdEditor(update_last_note = true){
@@ -1217,6 +1219,8 @@ function HideMdEditor(update_last_note = true){
     }
     // 切回文本模式后同步行号列（md模式期间的变更需反映到行号）
     UpdateLastNoteGutter($("#last-note").val());
+    // 查找框打开时按当前模式重新计算匹配
+    if(window.FindBox){ FindBox.refresh(); }
 }
 function SwitchMdEditor(){
     if(md_editor_state.shown){
@@ -1446,6 +1450,7 @@ function ReloadLocalFile(f, content, mtime){
     }
     RenderFileTabs();
     Info("已重新加载《" + f.name + "》");
+    if(window.FindBox){ FindBox.refresh(); }
 }
 
 // ===== 外部修改检测（主进程fs.watch实时监听，磁盘一变即回调）=====
@@ -1512,6 +1517,8 @@ function SwitchToFile(index){
     // 窗口标题以当前文件名开头，便于区分多个进程窗口
     CallSys('set-window-title', f.name + " - Snippet Notes");
     Info("已切换到《" + f.name + "》");
+    // 查找框打开时切换到新文件后重新计算匹配
+    if(window.FindBox){ FindBox.refresh(); }
 }
 
 // 关闭指定文件（tab关闭按钮）
@@ -1581,6 +1588,8 @@ function DoExitFileMode(){
     }
     ApplyFileModeUI();
     RenderFileTabs();
+    // 退出文件模式后关闭浮动查找框
+    if(window.FindBox){ FindBox.close(); }
     // 恢复默认窗口标题与笔记模式图标
     CallSys('set-window-title', "Snippet Notes");
     CallSys('set-window-icon', 'note');
@@ -1782,8 +1791,11 @@ $(function(){
                     SaveAndUpdateNote();
                 }
             }else if(event.keyCode == 70){
-                // ctrl + f 搜索（文件模式下搜索区已隐藏，不处理）
-                if(!file_data.mode){
+                // ctrl + f：笔记模式聚焦全局搜索；本地文件模式打开浮动查找框
+                if(file_data.mode){
+                    if(window.FindBox){ FindBox.open(); }
+                    event.preventDefault();
+                }else{
                     $("#search-input").focus();
                 }
             }else if(event.keyCode == 72){

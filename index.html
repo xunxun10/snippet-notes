@@ -24,6 +24,7 @@
     <script type="text/javascript" src="./src/renderer/note_list.js"></script>
     <script type="text/javascript" src="./src/renderer/md_toc.js"></script>
     <script type="text/javascript" src="./src/renderer/md_export.js"></script>
+    <script type="text/javascript" src="./src/renderer/find_box.js"></script>
 
     <link href="./lib/jquery-ui-1.11.4/jquery-ui.css" rel="stylesheet" type="text/css" />
 
@@ -79,6 +80,15 @@
         <div id="md-toc" class="md-toc" style="display: none;"></div>
         <div id="md-toc-resizer" title="拖动调整目录宽度"></div>
         <div id="md-editor" style="display: none;"></div>
+        <!-- 本地 md 文件模式：Ctrl+F 浮动查找框（仅查找当前打开的文件） -->
+        <div id="find-box" style="display: none;">
+            <input id="find-input" type="text" placeholder="查找当前文件" spellcheck="false" autocomplete="off" />
+            <span id="find-count">0/0</span>
+            <a href="javascript:void(0)" id="find-case" class="find-btn" title="区分大小写">Aa</a>
+            <a href="javascript:void(0)" id="find-prev" class="find-btn" title="上一个（Shift+Enter）"><span class="glyphicon glyphicon-chevron-up"></span></a>
+            <a href="javascript:void(0)" id="find-next" class="find-btn" title="下一个（Enter）"><span class="glyphicon glyphicon-chevron-down"></span></a>
+            <a href="javascript:void(0)" id="find-close" class="find-btn" title="关闭（Esc）"><span class="glyphicon glyphicon-remove"></span></a>
+        </div>
     </div>
 
     <div id="search-res-board" style="display: none;" class="board">
