@@ -893,8 +893,8 @@ async function EditSearchDetail(detail_id, range = null){
 
 function InitSize(){
     if(file_data.mode){
-        // 文件模式无搜索区，编辑区更高
-        $(".board").css('height', ($(window).height() - 51) + 'px');
+        // 文件模式无搜索区，编辑区更高（顶部只保留 body 的 10px 间距）
+        $(".board").css('height', ($(window).height() - 41) + 'px');
     }else{
         $(".board").css('height', ($(window).height() - 98) + 'px');
     }
@@ -932,6 +932,21 @@ let tree_shown = true;      // 文件树列是否展开（默认展开）
 function ApplySideColumns(){
     let tw = (file_data.mode && tree_shown) ? tree_width : 0;
     let nav_h = GetNavTabsHeight();
+    let board_h = $("#last-note-board").height() || 0;
+    // 编辑区/文本区高度跟随页签栏实际高度（文件模式的页签栏更高，标签换行时还会变高）
+    if(board_h > 0){
+        if(md_editor_state.shown){
+            $("#md-editor").css('height', (board_h - nav_h) + 'px');
+        }
+        if(file_data.mode){
+            // +1 抵消 wrapper 的 margin-top:-1px，使其恰好铺到 board 底部
+            $(".last-note-wrapper").css('height', (board_h - nav_h + 1) + 'px');
+        }
+    }
+    if(!file_data.mode){
+        // 笔记模式沿用 CSS 里的固定高度
+        $(".last-note-wrapper").css('height', '');
+    }
     // 文件树列
     $("#file-tree").css({ top: nav_h + 'px', width: tree_width + 'px' });
     $("#file-tree-resizer").css({ top: nav_h + 'px', left: tw + 'px' });
@@ -1730,6 +1745,7 @@ function DiscardAllFileMods(){
 function RenderFileTabs(){
     // tab插入到第一个静态按钮之前（打开按钮已移至最后）
     let anchor_li = $("#file-nav-tabs").children("li:not(.file-tab)").first();
+    let nav_h_before = $("#file-nav-tabs").outerHeight() || 0;
     $(".file-tab").remove();
     for(let i = 0; i < file_data.files.length; i++){
         let f = file_data.files[i];
@@ -1753,10 +1769,15 @@ function RenderFileTabs(){
         li.append(a);
         anchor_li.before(li);
     }
+    // 标签换行会改变页签栏高度，同步下方内容区的位置与高度
+    if(file_data.mode && nav_h_before !== ($("#file-nav-tabs").outerHeight() || 0)){
+        ApplySideColumns();
+    }
 }
 
 // 文件模式与笔记模式的界面元素切换
 function ApplyFileModeUI(){
+    document.body.classList.toggle('file-mode', !!file_data.mode);
     if(file_data.mode){
         $("#note-nav-tabs").hide();
         $(".note-only").hide();

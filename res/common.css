@@ -139,6 +139,10 @@ body {
 .board{
     margin-top: 10px;
 }
+/* 文件模式没有顶部搜索区，页面顶部只保留 body 的 10px 间距 */
+body.file-mode #last-note-board{
+    margin-top: 0;
+}
 #last-note{
     height:calc( 100% - 34px );
     line-height: 25px;
@@ -173,14 +177,37 @@ body {
 #last-note-title-btn{
     margin-right: 10px;
 }
-#last-note-title-btn > .top-nav{
-    padding: 6px 11px 6px 16px !important;
-    font-size: 13px;
-    border-bottom-color: #fff !important;
+/* 笔记模式页签栏：与文件模式的浅灰工具条保持一致 */
+#note-nav-tabs{
+    padding: 5px 6px 4px 2px;
+    background: #f5f6f8;
+    border-bottom: 1px solid #dcdfe6;
     border-radius: 6px 6px 0 0;
+}
+/* 当前笔记名：白色胶囊，替代原来贴着内容边框的页签 */
+#last-note-title-btn > .top-nav{
+    padding: 5px 11px 4px !important;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 20px;
+    border: 1px solid #d9dee7 !important;
+    border-radius: 7px;
     background: #fff;
-    color: #303133;
-    box-shadow: 0 -2px 4px rgba(0,0,0,.04);
+    color: #1f2d3d;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+/* 当前笔记前的蓝色小圆点，与激活的文件标签一致 */
+#last-note-title-btn > .top-nav::before{
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: #409eff;
+    vertical-align: middle;
+    position: relative;
+    top: -1px;
 }
 
 /* 图标操作按钮 - 更轻量的风格 */
@@ -208,28 +235,43 @@ body {
 
 
 #edit-flag{
-    font-size: 14px;
-    visibility: hidden;
-    margin-left:3px;
     display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: #e6a23c;
+    font-size: 0;       /* 隐藏原来的“*”文本，改用橙色小圆点 */
+    line-height: 0;
+    vertical-align: middle;
+    position: relative;
+    top: -1px;
+    visibility: hidden;
 }
 #edit-flag.visible{
     visibility: visible;
 }
 
 /* ===== 本地文件编辑模式（文件tab） ===== */
-/* 轻量胶囊式文件标签：无边框、弱底色，激活项白底描边并带蓝色圆点 */
+/* 页签栏：浅灰工具条，上下留白，避免标签像悬在下方内容边框上 */
+#file-nav-tabs{
+    padding: 5px 6px 2px 2px;
+    background: #f5f6f8;
+    border-bottom: 1px solid #dcdfe6;
+    border-radius: 6px 6px 0 0;
+}
+/* 轻量胶囊式文件标签：未激活透明，激活项白底描边并带蓝色圆点 */
 .file-tab{
     margin-right: 4px;
 }
 .file-tab .top-nav{
-    padding: 5px 7px 5px 11px !important;
+    padding: 4px 7px 4px 11px !important;
     margin-right: 0;
     font-size: 13px;
     font-weight: 500;
     line-height: 20px;
     color: #5f6368;
-    background: #f2f3f5;
+    background: transparent;
     border: 1px solid transparent !important;
     border-radius: 7px;
     box-shadow: none;
@@ -246,7 +288,7 @@ body {
     color: #1f2d3d;
     font-weight: 600;
     border-color: #d9dee7 !important;
-    box-shadow: 0 1px 2px rgba(0,0,0,.06);
+    box-shadow: 0 1px 3px rgba(0,0,0,.08);
 }
 /* 激活标签前的蓝色小圆点 */
 .file-tab.active .top-nav::before{
@@ -279,6 +321,7 @@ body {
     background: #e6a23c;
     vertical-align: middle;
 }
+/* 关闭按钮：未激活标签仅在悬停时显示，减少一排 × 的干扰（保留占位避免标签宽度跳动） */
 .file-tab-close{
     display: inline-block;
     width: 16px;
@@ -290,6 +333,12 @@ body {
     text-align: center;
     color: #a8abb2;
     vertical-align: middle;
+    opacity: 0;
+    transition: opacity .12s ease, color .12s ease, background-color .12s ease;
+}
+.file-tab.active .file-tab-close,
+.file-tab:hover .file-tab-close{
+    opacity: 1;
 }
 .file-tab-close:hover{
     color: #f56c6c;
@@ -540,7 +589,7 @@ legend {
 .last-note-wrapper{
     display: flex;
     width: 100%;
-    height: calc(100% - 34px);
+    height: calc(100% - 39px);
     align-items: stretch;
     border: 1px solid #dcdfe6;
     border-radius: 0 0 6px 6px;
