@@ -286,6 +286,10 @@ if(typeof window.electronAPI != 'undefined'){
                 }
                 AddLocalFile(v.path, v.content, v.mtime);
             },
+            "md-dir-listed":function(v){
+                // 文件树目录读取结果
+                if(window.FileTree){ FileTree.onDirListed(v); }
+            },
             "local-file-saved":function(v){
                 // 后台保存本地文件完成
                 let f = file_data.files.find(x => x.path === v.path);
@@ -901,6 +905,8 @@ function InitSize(){
         $("#last-note").val(GetCurModifyNoteContent());
         ShowMdEditor('self');
     }
+    // 同步左侧各列位置（导航栏高度可能随标签换行变化）
+    ApplySideColumns();
 }
 
 // 触发last-note input事件，以设置edit-flag的显示状态等
@@ -913,17 +919,42 @@ function TriggerNoteInput(){
 
 let md_editor_state = { shown: false, crepe: null };
 
-// ==================================================== MD 目录宽度（支持拖动调整） ====================================================
+// ==================================================== 左侧栏：文件树 + 大纲（支持拖动调整宽度） ====================================================
 let toc_width = 200;        // 当前目录宽度(px)，默认与CSS一致
 const TOC_MIN_WIDTH = 200;  // 目录最小宽度（不低于默认宽度）
 const TOC_MAX_WIDTH = 400;  // 目录最大宽度
+let tree_width = 220;       // 文件树列宽度(px)
+const TREE_MIN_WIDTH = 150; // 文件树最小宽度
+const TREE_MAX_WIDTH = 400; // 文件树最大宽度
+let tree_shown = true;      // 文件树列是否展开（默认展开）
+
+// 应用左侧各列宽度与位置：文件树（可选）+ 大纲 + 编辑区
+function ApplySideColumns(){
+    let tw = (file_data.mode && tree_shown) ? tree_width : 0;
+    let nav_h = GetNavTabsHeight();
+    // 文件树列
+    $("#file-tree").css({ top: nav_h + 'px', width: tree_width + 'px' });
+    $("#file-tree-resizer").css({ top: nav_h + 'px', left: tw + 'px' });
+    // 伸缩开关：展开时贴在文件树右边界，收起时贴在最左侧
+    $("#file-tree-toggle").css({ top: nav_h + 'px', left: (tree_shown ? tree_width : 0) + 'px' });
+    // 大纲列右移文件树宽度
+    $("#md-toc").css({ top: nav_h + 'px', left: tw + 'px', width: toc_width + 'px' });
+    $("#md-toc-resizer").css({ top: nav_h + 'px', left: (tw + toc_width) + 'px' });
+    // md 编辑器右移两列
+    $("#md-editor").css('margin-left', (tw + toc_width) + 'px');
+    // 文本模式编辑区右移文件树宽度（大纲在文本模式隐藏）
+    let wrapper = $(".last-note-wrapper");
+    if(tw > 0){
+        wrapper.css({ marginLeft: tw + 'px', width: 'calc(100% - ' + tw + 'px)' });
+    }else{
+        wrapper.css({ marginLeft: '0px', width: '100%' });
+    }
+}
 
 // 应用目录宽度：同步目录侧栏、编辑器左移、拖拽手柄位置
 function ApplyTocWidth(w){
     toc_width = w;
-    $("#md-toc").css('width', w + 'px');
-    $("#md-editor").css('margin-left', w + 'px');
-    $("#md-toc-resizer").css('left', w + 'px');
+    ApplySideColumns();
 }
 
 // 初始化目录宽度拖拽：按住目录右边界手柄左右拖动调整
@@ -943,6 +974,51 @@ function InitTocResizer(){
         $(document).on('mousemove', OnMove).on('mouseup', OnUp);
         $('body').addClass('toc-resizing');
     });
+}
+
+// 初始化文件树宽度拖拽：按住文件树右边界手柄左右拖动调整
+function InitTreeResizer(){
+    $("#file-tree-resizer").on('mousedown', function(e){
+        e.preventDefault();
+        let start_x = e.clientX;
+        let start_w = tree_width;
+        function OnMove(ev){
+            let w = start_w + (ev.clientX - start_x);
+            tree_width = Math.max(TREE_MIN_WIDTH, Math.min(TREE_MAX_WIDTH, w));
+            ApplySideColumns();
+        }
+        function OnUp(){
+            $(document).off('mousemove', OnMove).off('mouseup', OnUp);
+            $('body').removeClass('tree-resizing');
+        }
+        $(document).on('mousemove', OnMove).on('mouseup', OnUp);
+        $('body').addClass('tree-resizing');
+    });
+}
+
+// 同步文件树列的显示状态与布局
+function ApplyFileTreeUI(){
+    let on = !!(file_data.mode && tree_shown);
+    $("#file-tree").toggle(on);
+    $("#file-tree-resizer").toggle(on);
+    // 伸缩开关：仅文件模式显示，箭头指向收起/展开方向
+    let toggle = $("#file-tree-toggle");
+    toggle.toggle(!!file_data.mode)
+        .toggleClass('collapsed', !on)
+        .attr('title', on ? '收起文件树' : '展开文件树');
+    $("#file-tree-toggle-btn")
+        .toggleClass('glyphicon-chevron-left', on)
+        .toggleClass('glyphicon-chevron-right', !on)
+        .attr('title', on ? '收起文件树' : '展开文件树');
+    ApplySideColumns();
+    if(window.FileTree){ FileTree.setVisible(on); }
+}
+
+// 展开/收起文件树列（默认展开）
+function ToggleFileTree(){
+    if(!file_data.mode){ return; }
+    tree_shown = !tree_shown;
+    ApplyFileTreeUI();
 }
 // 计算当前可见导航栏高度（笔记模式与文件模式使用不同导航栏）
 function GetNavTabsHeight(){
@@ -1219,6 +1295,8 @@ function HideMdEditor(update_last_note = true){
     }
     // 切回文本模式后同步行号列（md模式期间的变更需反映到行号）
     UpdateLastNoteGutter($("#last-note").val());
+    // 文本模式编辑区需按文件树宽度右移
+    ApplySideColumns();
     // 查找框打开时按当前模式重新计算匹配
     if(window.FindBox){ FindBox.refresh(); }
 }
@@ -1410,6 +1488,8 @@ function AddLocalFile(path, content, mtime){
         Info("文件已打开，切换到《" + file_data.files[exist].name + "》");
         return;
     }
+    // 新文件进入文件列表，使所在目录的文件树缓存失效（新建/首次打开的文件需要出现在树中）
+    if(window.FileTree){ FileTree.invalidatePath(path); }
     let f = {
         path: path,
         name: GetFileName(path),
@@ -1463,6 +1543,8 @@ function HandleFileMtimeChanged(path, mt){
         if(f.exists !== false){
             f.exists = false;
             Info("文件《" + f.name + "》已在磁盘上被删除，保存时需注意");
+            // 文件树中移除已删除的文件
+            if(window.FileTree){ FileTree.invalidatePath(path); }
         }
         return;
     }
@@ -1519,6 +1601,8 @@ function SwitchToFile(index){
     Info("已切换到《" + f.name + "》");
     // 查找框打开时切换到新文件后重新计算匹配
     if(window.FindBox){ FindBox.refresh(); }
+    // 文件树根目录跟随当前文件
+    if(window.FileTree){ FileTree.refreshForCurrentFile(); }
 }
 
 // 关闭指定文件（tab关闭按钮）
@@ -1654,7 +1738,8 @@ function RenderFileTabs(){
         let a = $("<a class='top-nav'></a>").attr("title", f.path);
         a.append($("<span class='file-tab-name'></span>").text(f.name));
         if(f.working != f.content){
-            a.append($("<span class='file-tab-flag'></span>").text(" *"));
+            // 未保存状态用橙色小圆点表示（带提示，替代原来的“ *”文本）
+            a.append($("<span class='file-tab-flag' title='有未保存修改'></span>"));
         }
         let close_btn = $("<span class='file-tab-close glyphicon glyphicon-remove' title='关闭文件'></span>");
         close_btn.click(function(e){
@@ -1680,7 +1765,11 @@ function ApplyFileModeUI(){
         $("#note-nav-tabs").show();
         $(".note-only").show();
         $("#file-nav-tabs").hide();
+        // 退出文件模式：重置文件树，下次进入时默认展开
+        tree_shown = true;
+        if(window.FileTree){ FileTree.reset(); }
     }
+    ApplyFileTreeUI();
     InitSize();
 }
 // 拷贝文字到剪贴板，支持多行文本
@@ -1721,6 +1810,8 @@ $(function(){
     CallSys('md-config-get')
     // 初始化MD目录宽度拖拽
     InitTocResizer()
+    // 初始化文件树宽度拖拽
+    InitTreeResizer()
 
     // #search-param-content的checkbox选中时设置toggle背景色
     $("#search-param-content input[type='checkbox']").change(function(){
@@ -2007,6 +2098,11 @@ $(function(){
 
     $("#file-open-btn").click(function(){
         OpenLocalFileDialog();
+    });
+
+    // 文件树展开/收起（边框中间的伸缩开关）
+    $("#file-tree-toggle-btn").click(function(){
+        ToggleFileTree();
     });
 
     // 本地文件只读/编辑模式切换

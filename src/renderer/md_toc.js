@@ -1,7 +1,13 @@
 // md 编辑器（Crepe）左侧目录（TOC）：解析 markdown 标题生成大纲，点击跳转
 (function(){
     let tocItems = [];
-    let tocEntries = []; // 与 tocItems 平行：{ item, el }
+    let tocEntries = [];      // 与 tocItems 平行：{ item, el }
+    let tocSignature = null;  // 标题结构签名，正文编辑但标题不变时跳过目录重建
+    let headingCache = [];    // [{ el, top, index }]，top 为相对滚动内容顶部的坐标
+    let cacheDirty = true;    // 标题位置缓存是否需要重建
+    let activeIndex = -1;     // 当前高亮项，避免滚动时反复增删 class
+    let scrollRaf = 0;
+    let globalBound = false;
 
     function EscapeHtml(text){
         const map = { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' };
@@ -54,8 +60,10 @@
         const box = $("#md-toc");
         box.empty();
         tocEntries = [];
+        activeIndex = -1;
         if(!tocItems.length){
             box.append('<div class="toc-empty">无目录（未使用标题）</div>');
+            cacheDirty = true;
             return;
         }
         const numbers = ComputeNumbers(tocItems);
@@ -71,6 +79,7 @@
                 .appendTo(box);
             tocEntries.push({ item, el });
         });
+        cacheDirty = true;
         BindFollow();
     }
 
@@ -87,65 +96,78 @@
         return pm;
     }
 
-    // 文档内标题元素 -> tocItems 索引：同名标题按出现次序一一对应
-    function HeadingElToTocIndex(el){
+    // 重建标题位置缓存：只做一次 DOM 测量，滚动时直接查缓存，避免每帧布局抖动。
+    // 同名标题按出现顺序与目录项一一对应。
+    function RebuildHeadingCache(){
+        cacheDirty = false;
+        headingCache = [];
+        const sc = FindScrollContainer();
         const doc = document.querySelector('#md-editor .ProseMirror');
-        if(!doc){ return -1; }
-        const text = el.textContent.trim();
-        let occur = 0;
-        for(const h of doc.querySelectorAll('h1,h2,h3,h4,h5,h6')){
-            if(h === el){ break; }
-            if(h.textContent.trim() === text){ occur++; }
-        }
-        let n = 0;
+        if(!sc || !doc || !tocItems.length){ return; }
+        const base = sc.getBoundingClientRect().top - sc.scrollTop; // 内容顶部在视口中的位置
+        const queues = new Map();
         for(let i = 0; i < tocItems.length; i++){
-            if(tocItems[i].text === text){
-                if(n === occur){ return i; }
-                n++;
-            }
+            const text = tocItems[i].text;
+            if(!queues.has(text)){ queues.set(text, []); }
+            queues.get(text).push(i);
         }
-        return -1;
+        for(const h of doc.querySelectorAll('h1,h2,h3,h4,h5,h6')){
+            const text = h.textContent.trim();
+            const q = queues.get(text);
+            if(!q || !q.length){ continue; }
+            headingCache.push({
+                el: h,
+                top: h.getBoundingClientRect().top - base, // 相对内容顶部的纵坐标
+                index: q.shift(),
+            });
+        }
     }
 
     // 滚动时：高亮判定线（视口顶部下方 40px）上方最近的标题
     function HighlightActive(){
+        const box = document.getElementById('md-toc');
+        if(!box || box.style.display === 'none' || !tocEntries.length){ return; }
+        if(cacheDirty){ RebuildHeadingCache(); }
         const sc = FindScrollContainer();
-        const doc = document.querySelector('#md-editor .ProseMirror');
-        if(!sc || !doc || !tocEntries.length){ return; }
-        const lineY = sc.getBoundingClientRect().top + 40;
-        let idx = -1;
-        for(const h of doc.querySelectorAll('h1,h2,h3,h4,h5,h6')){
-            if(h.getBoundingClientRect().top <= lineY){
-                const j = HeadingElToTocIndex(h);
-                if(j >= 0){ idx = j; }
-            }
+        if(!sc || !headingCache.length){ return; }
+        const y = sc.scrollTop + 40;
+        // 标题按文档顺序排列，二分查找最后一个 top <= y 的标题
+        let lo = 0, hi = headingCache.length - 1, pos = -1;
+        while(lo <= hi){
+            const mid = (lo + hi) >> 1;
+            if(headingCache[mid].top <= y){ pos = mid; lo = mid + 1; }
+            else{ hi = mid - 1; }
         }
-        SetActive(idx);
+        SetActive(pos >= 0 ? headingCache[pos].index : -1);
     }
 
     // 点击 / 光标移动时：高亮光标所在章节（光标之前最近的标题，含光标在标题内）
     function HighlightByCaret(){
+        const box = document.getElementById('md-toc');
+        if(!box || box.style.display === 'none' || !tocEntries.length){ return; }
         const doc = document.querySelector('#md-editor .ProseMirror');
-        if(!doc || !tocEntries.length){ return; }
+        if(!doc){ return; }
+        if(cacheDirty){ RebuildHeadingCache(); }
         const sel = window.getSelection();
         if(!sel || !sel.anchorNode || !doc.contains(sel.anchorNode)){ return; }
         const F = Node.DOCUMENT_POSITION_FOLLOWING, C = Node.DOCUMENT_POSITION_CONTAINED_BY;
         let idx = -1;
-        for(const h of doc.querySelectorAll('h1,h2,h3,h4,h5,h6')){
-            const pos = h.compareDocumentPosition(sel.anchorNode);
-            if(pos & (F | C)){
-                const j = HeadingElToTocIndex(h);
-                if(j >= 0){ idx = j; }
-            }
+        for(const h of headingCache){
+            const pos = h.el.compareDocumentPosition(sel.anchorNode);
+            if(pos & (F | C)){ idx = h.index; }
         }
         SetActive(idx);
     }
 
     function SetActive(idx){
-        tocEntries.forEach((e, i)=>{
-            if(i === idx){ e.el.addClass('active'); }
-            else { e.el.removeClass('active'); }
-        });
+        if(idx === activeIndex){ return; }
+        if(activeIndex >= 0 && tocEntries[activeIndex]){
+            tocEntries[activeIndex].el.removeClass('active');
+        }
+        activeIndex = idx;
+        if(idx >= 0 && tocEntries[idx]){
+            tocEntries[idx].el.addClass('active');
+        }
         EnsureTocVisible(idx);
     }
 
@@ -153,11 +175,19 @@
     function EnsureTocVisible(idx){
         if(idx < 0){ return; }
         const box = document.getElementById('md-toc');
-        const el = tocEntries[idx].el[0];
+        const el = tocEntries[idx] && tocEntries[idx].el[0];
         if(!box || !el){ return; }
         const top = el.offsetTop, bottom = top + el.offsetHeight;
         if(top < box.scrollTop){ box.scrollTop = top; }
         else if(bottom > box.scrollTop + box.clientHeight){ box.scrollTop = bottom - box.clientHeight; }
+    }
+
+    function ScheduleHighlight(){
+        if(scrollRaf){ return; }
+        scrollRaf = requestAnimationFrame(function(){
+            scrollRaf = 0;
+            HighlightActive();
+        });
     }
 
     // 跟随监听：滚动按视口位置刷新；点击/键盘移动按光标章节刷新。仅绑定一次，文档切换复用同一容器
@@ -166,12 +196,30 @@
         if(!sc){ return; }
         if(!sc._followBound){
             sc._followBound = true;
-            sc.addEventListener('scroll', HighlightActive);
+            sc.addEventListener('scroll', ScheduleHighlight, { passive: true });
             sc.addEventListener('click', HighlightByCaret);
             sc.addEventListener('mouseup', HighlightByCaret);
             sc.addEventListener('keyup', HighlightByCaret);
         }
-        requestAnimationFrame(HighlightActive);
+        if(!globalBound){
+            globalBound = true;
+            // 窗口尺寸变化会改变标题位置
+            window.addEventListener('resize', function(){
+                cacheDirty = true;
+                ScheduleHighlight();
+            });
+            // 图片加载会改变文档高度，使缓存位置失效
+            document.addEventListener('load', function(e){
+                const t = e.target;
+                const root = document.getElementById('md-editor');
+                if(t && t.tagName === 'IMG' && root && root.contains(t)){
+                    cacheDirty = true;
+                    ScheduleHighlight();
+                }
+            }, true);
+        }
+        cacheDirty = true;
+        ScheduleHighlight();
     }
 
     // 同一文本标题可能出现多次，取其在 markdown 中的出现次序，避免跳错
@@ -193,7 +241,13 @@
 
     window.MdToc = {
         update(md){
-            tocItems = ParseMdToc(md);
+            const items = ParseMdToc(md);
+            // 正文变化可能改变标题位置，先标记缓存失效
+            cacheDirty = true;
+            const signature = items.map(i => i.level + '\u0001' + i.text).join('\u0002');
+            if(signature === tocSignature){ return; }
+            tocSignature = signature;
+            tocItems = items;
             RenderToc();
         },
         show(){ $("#md-toc").show(); },

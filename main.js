@@ -325,6 +325,11 @@ const createWindow = async () => {
       }
     })
 
+    // 本地md文件模式（带文件启动）：窗口默认最大化，提供更大的编辑区域
+    if(G_STARTUP_MD_FILES.length > 0){
+        G_MAIN_WINDOW.maximize()
+    }
+
     // 退出前判断前端是否有修改
     G_MAIN_WINDOW.on('close', (e) => {
         // close 也会被quit触发，所以需要通过变量判断，此变量会在quit触发的before-quit事件中置为true.也就是实现quit才是真正退出
@@ -611,6 +616,31 @@ function HandleWebMsg(event, msg){
                     CallWeb('load-local-file', {path: v.path, content: content, mtime: mtime, reload: !!v.reload});
                 }catch(e){
                     SendErrorToWeb("读取文件失败 [" + v.path + "]: " + e.message);
+                }
+            },
+            "list-md-dir":async function(v){
+                // 列出目录下的子目录与 md 文件（文件树使用，懒加载单层）
+                let dir = v && v.path;
+                try{
+                    if(!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()){
+                        throw new Error('目录不存在');
+                    }
+                    let dirs = [], files = [];
+                    for(let it of fs.readdirSync(dir, {withFileTypes:true})){
+                        if(it.name.startsWith('.')){ continue; }   // 忽略隐藏项
+                        let full = path.join(dir, it.name);
+                        if(it.isDirectory()){
+                            dirs.push({name: it.name, path: full, isDir: true});
+                        }else if(it.isFile() && /\.md$/i.test(it.name)){
+                            files.push({name: it.name, path: full, isDir: false});
+                        }
+                    }
+                    let byName = (a, b) => a.name.localeCompare(b.name, undefined, {numeric:true, sensitivity:'base'});
+                    dirs.sort(byName);
+                    files.sort(byName);
+                    CallWeb('md-dir-listed', {path: dir, entries: dirs.concat(files)});
+                }catch(e){
+                    CallWeb('md-dir-listed', {path: dir, error: e.message});
                 }
             },
             "watch-file":function(v){

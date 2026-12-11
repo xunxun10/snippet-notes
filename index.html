@@ -13,6 +13,7 @@
     <script type="text/javascript" src="./lib/contextmenu/jquery.ui.position.js"></script>
     <script type="text/javascript" src="./lib/bootstrap/js/bootstrap.min.js"></script>
 
+    <!-- 注意：lib/milkdown/milkdown.min.js 内已打补丁，为 Crepe 代码块启用 CodeMirror lineWrapping（自动换行） -->
     <script type="text/javascript" src="lib/milkdown/milkdown.min.js"></script>
 
     <script type="text/javascript" src="lib/mark/jquery.mark.js"></script>
@@ -25,6 +26,7 @@
     <script type="text/javascript" src="./src/renderer/md_toc.js"></script>
     <script type="text/javascript" src="./src/renderer/md_export.js"></script>
     <script type="text/javascript" src="./src/renderer/find_box.js"></script>
+    <script type="text/javascript" src="./src/renderer/file_tree.js"></script>
 
     <link href="./lib/jquery-ui-1.11.4/jquery-ui.css" rel="stylesheet" type="text/css" />
 
@@ -79,6 +81,20 @@
         </div>
         <div id="md-toc" class="md-toc" style="display: none;"></div>
         <div id="md-toc-resizer" title="拖动调整目录宽度"></div>
+        <!-- 左侧文件树（本地文件模式，默认展开） -->
+        <div id="file-tree">
+            <div id="file-tree-header">
+                <span class="ft-title">文件树</span>
+                <a href="javascript:void(0)" id="file-tree-refresh" class="glyphicon glyphicon-refresh" title="刷新文件树"></a>
+                <div id="file-tree-root" class="ft-root" title=""></div>
+            </div>
+            <div id="file-tree-body"></div>
+        </div>
+        <div id="file-tree-resizer" title="拖动调整文件树宽度"></div>
+        <!-- 文件树伸缩开关（位于文件树右边界中部） -->
+        <div id="file-tree-toggle" style="display: none;">
+            <span id="file-tree-toggle-btn" class="glyphicon glyphicon-chevron-left" role="button" title="收起文件树"></span>
+        </div>
         <div id="md-editor" style="display: none;"></div>
         <!-- 本地 md 文件模式：Ctrl+F 浮动查找框（仅查找当前打开的文件） -->
         <div id="find-box" style="display: none;">
