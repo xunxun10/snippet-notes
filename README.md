@@ -1,45 +1,109 @@
-# snippet-notes
+<div align="center">
 
-## 简介
+<img src="res/img/snippet-notes.png" alt="Snippet Notes" width="120" />
 
-效能笔记（Snippet Notes）是一款开源免费的本地笔记记录软件,与同类型笔记相比,对搜索及速记能力进行了着重优化,同时支持直接编辑本地 md 文档。\[ Snippet Notes is an open source and free local note-taking software, optimized for search and shorthand capabilities compared to similar types of notes tool, and also supports editing local md files directly.]
+<h1>Snippet Notes · 效能笔记</h1>
 
-软件基于electron开发，遵循MIT开源协议。
+<p><strong>轻、快、纯粹的本地笔记与 Markdown 编辑器</strong></p>
+<p>专注搜索与速记体验，同时可直接编辑本地 md 文档。</p>
 
-提供windows及uos arm版本。
+<p>
+  <a href="https://github.com/xunxun10/snippet-notes/releases"><img alt="Version" src="https://img.shields.io/badge/version-0.7.5-blue.svg" /></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green.svg" /></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(UOS%2Fdeepin%20ARM)-lightgrey.svg" />
+  <img alt="Electron" src="https://img.shields.io/badge/Electron-22-47848F?logo=electron&logoColor=white" />
+  <a href="https://github.com/xunxun10/snippet-notes/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/xunxun10/snippet-notes?style=social" /></a>
+</p>
 
-## 使用
+<p>
+  <a href="#-特性">特性</a> ·
+  <a href="#-界面预览">界面预览</a> ·
+  <a href="#-快速开始">快速开始</a> ·
+  <a href="#-使用指南">使用指南</a> ·
+  <a href="#-本地-md-文档编辑">本地 md 编辑</a> ·
+  <a href="#-编译">编译</a> ·
+  <a href="#-鸣谢">鸣谢</a>
+</p>
 
-对笔记进行快速记录，第一行将作为笔记名，如果笔记以#开头则将默认以markdown格式进行渲染及编辑。支持创建多个笔记，也可以直接把内容都记录到一个笔记中，对整体体验影响不大。
+</div>
 
-![edit](help/img/edit.png)
-![edit](help/img/edit-md.png)
+***
 
-使用快捷键 Ctrl + f触发搜索，通过正则对关键字进行全文检索，同一个笔记中的每一个匹配数据都将单独展示，大部分情况下可直接在搜索界面获得想要的数据，双击搜索结果可进入详情页，双击详情页可进入对内容进行编辑。
+## ✨ 特性
 
-![1.00](help/img/search.png)
+| 能力              | 说明                                       |
+| :-------------- | :--------------------------------------- |
+| ⚡ **极速速记**      | 打开即写，第一行自动作为笔记名，碎片想法零负担记录                |
+| 🔍 **正则全文检索**   | `Ctrl + F` 唤起搜索，正则匹配全文，命中条目逐条展示          |
+| 📄 **本地 md 编辑** | 可作为轻量 Markdown 编辑器，直接打开、编辑并保存本地 `.md` 文件 |
+| 🧩 **多进程隔离**    | 笔记模式与 md 编辑模式各自独立运行，互不干扰                 |
+| 🖥 **跨平台**      | 提供 Windows 与 Linux（UOS / deepin ARM）版本   |
+| 🔒 **本地优先**     | 数据全部保存在本地，开源免费，遵循 MIT 协议                 |
 
-## 本地 md 文档编辑
+## 📸 界面预览
 
-软件除了管理内置笔记外，还支持直接编辑本地 md 文档，可将其当作轻量 markdown 编辑器使用：
+<div align="center">
 
-- **直接打开**：双击 .md 文件（设置为默认打开程序后）或命令行传入 .md 路径，即可用本软件打开编辑，保存内容写回原文件。
-- **软件内打开**：在软件界面选择打开本地文件，可多选 md 文档。
-- **新建文件**：可在任意目录新建空白 md 文档并打开编辑，未输入 .md 后缀时自动补全。
-- **多进程隔离**：在笔记模式下打开本地文件时，会新开独立进程编辑，互不影响当前笔记界面，窗口标题以文件名区分。
-- **自动格式化**：md 文档以 markdown 编辑器打开时，编辑器会对内容进行自动格式化（如补全末尾换行、统一空白等），可能与原文件内容存在差异，保存后文件内容会发生相应变更，未保存时界面会以 `*` 标记提示。
+**笔记编辑**
 
-## 安装说明
+<img src="help/img/edit.png" alt="速记编辑" width="80%" />
 
-推荐直接使用绿色版程序压缩包，解压即用。当使用安装程序进行安装时会被360安全卫士误告警 “有程序试图修改应用关键程序及DLL”，告警的提示中可见修改的都是本软件自己的库及文件，忽略即可。
+**Markdown 编辑**
 
-## Windows 设置 md 文档默认打开方式
+<img src="help/img/edit-md.png" alt="Markdown 编辑" width="80%" />
 
-软件支持通过启动参数直接打开 md 文件（双击或命令行传入 .md 路径即可），可在 Windows 中将其设置为 md 文档的默认打开程序：
+**全文检索**
 
-- **方式一（右键）**：右键点击任意 .md 文件 → 打开方式 → 选择其它应用 → 选择 `snippet-notes-md.exe`（勾选"始终使用此应用打开 .md 文件"）→ 确定。
+<img src="help/img/search.png" alt="全文检索" width="80%" />
 
-## Linux（UOS/deepin）设置 md 文档默认打开方式
+</div>
+
+## 🚀 快速开始
+
+1. 前往 [Releases](https://github.com/xunxun10/snippet-notes/releases) 下载对应平台的发布包。
+2. 推荐使用 **绿色版压缩包**，解压即用。
+3. 双击运行程序，开始记录你的第一条笔记。
+
+> \[!TIP]
+> 使用安装程序安装时，部分安全软件（如 360）可能提示“有程序试图修改应用关键程序及 DLL”。提示中涉及的都是本软件自身的库与文件，忽略即可。
+
+## 📖 使用指南
+
+### 速记
+
+对笔记进行快速记录，**第一行将作为笔记名**。若笔记以 `#` 开头，则默认以 Markdown 格式进行渲染与编辑。
+
+推荐把内容都记录在同一个笔记中，减少记录成本，也支持创建多个笔记。
+
+### 搜索
+
+使用快捷键 <kbd>Ctrl</kbd> + <kbd>F</kbd> 触发搜索，通过**正则**对关键字进行全文检索：
+
+- 同一个笔记中的每一个匹配数据都会单独展示；
+- 大部分情况下可直接在搜索界面获得想要的数据；
+- **双击搜索结果**进入详情页，**双击详情页**进入内容编辑。
+
+## 📝 本地 md 文档编辑
+
+除管理内置笔记外，软件还支持直接编辑本地 md 文档，可将其当作轻量 Markdown 编辑器使用：
+
+- **直接打开**：双击 `.md` 文件（需设置为默认打开程序），或通过命令行传入 `.md` 路径打开编辑，保存时写回原文件。
+- **软件内打开**：在软件界面选择打开本地文件，支持多选 md 文档。
+- **自动格式化**：md 文档以 Markdown 编辑器打开时，编辑器会自动格式化内容（如补全末尾换行、统一空白等），可能与原文件存在差异，保存后文件内容会发生相应变更；未保存时界面会以 `*` 标记提示。
+
+## ⚙️ 设置默认打开方式
+
+<details>
+<summary><b>Windows</b></summary>
+
+软件支持通过启动参数直接打开 md 文件（双击或命令行传入 `.md` 路径即可）。
+
+右键点击任意 `.md` 文件 → **打开方式** → **选择其它应用** → 选择 `snippet-notes-md.exe`（勾选“始终使用此应用打开 .md 文件”）→ **确定**。
+
+</details>
+
+<details>
+<summary><b>Linux（UOS / deepin）</b></summary>
 
 Linux 版产物目录内已附带两个桌面项文件，解压后在程序目录执行一次安装脚本即可（重复执行等于更新）：
 
@@ -47,25 +111,60 @@ Linux 版产物目录内已附带两个桌面项文件，解压后在程序目�
 ./install-desktop.sh
 ```
 
-脚本会把 `snippet-notes.desktop`（笔记模式）与 `snippet-notes-md.desktop`（md 编辑模式）按实际解压路径安装到 `~/.local/share/applications`，并把 .md 文档的默认打开方式指向后者。两个桌面项的 `StartupWMClass` 分别为 `snippet-notes` 与 `snippet-notes-md`，与程序在 Linux 下为两种模式上报的窗口标识一致，因此任务栏/窗口管理器不会把两种打开方式的窗口汇总到一起。
+脚本会把 `snippet-notes.desktop`（笔记模式）与 `snippet-notes-md.desktop`（md 编辑模式）按实际解压路径安装到 `~/.local/share/applications`，并将 `.md` 文档的默认打开方式指向后者。
 
-## 编译
+两个桌面项的 `StartupWMClass` 分别为 `snippet-notes` 与 `snippet-notes-md`，与程序在 Linux 下为两种模式上报的窗口标识一致，因此任务栏 / 窗口管理器不会把两种打开方式的窗口汇总到一起。
 
-### 快速编译
+</details>
+
+## 🛠 编译
 
 ```bash
-# 编译Windows平台
-npm run dist
+# 安装依赖
+npm install
 
-# 编译所有平台 (Windows, Linux x86, ARM)
-bash pack.sh all
+# 本地运行调试
+./dev.sh run
+
+# 构建当前平台产物
+./dev.sh build
+
+# 构建并打包为 zip（或按 199m 分片压缩）
+./dev.sh pack
+
+# 生成增量更新包
+./dev.sh incr
 ```
 
-## 鸣谢
+也可以直接使用 npm 脚本：
 
-- electron
-- sqlite3
-- jquery
-- milkdown (Crepe)
+```bash
+npm run dist        # Windows x64
+npm run linux.x86   # Linux x64
+npm run arm         # Linux ARM64
+```
 
-其他使用的开源社区产品参见 lib 及 package.json 的引用信息
+更多命令（版本号变更、变更日志、清理等）可执行 `./dev.sh` 查看帮助。
+
+## 🙏 鸣谢
+
+本项目的实现离不开以下优秀的开源项目：
+
+- [Electron](https://www.electronjs.org/)
+- [sqlite3](https://github.com/TryGhost/node-sqlite3)
+- [jQuery](https://jquery.com/)
+- [Milkdown (Crepe)](https://milkdown.dev/)
+
+其他使用的开源社区产品参见 `lib` 目录及 `package.json` 中的引用信息。
+
+## 📄 许可证
+
+本项目基于 [MIT License](LICENSE) 开源。
+
+***
+
+<div align="center">
+
+**如果这个项目对你有帮助，欢迎点一个 ⭐ Star！**
+
+</div>
