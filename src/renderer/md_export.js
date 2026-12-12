@@ -42,7 +42,8 @@
             try{
                 crepe = new MilkdownCrepe({
                     root: host,
-                    defaultValue: md,
+                    // 导出同样按行显示 YAML frontmatter，避免被解析成标题
+                    defaultValue: MdFrontmatterToEditor(md),
                     features: {
                         [MilkdownCrepe.Feature.AI]: false,
                         // 隐藏工具栏，避免克隆到工具栏 DOM

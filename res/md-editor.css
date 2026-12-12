@@ -83,13 +83,8 @@
     padding-top: 4px; /* 原 10px，顶部语言条占位偏大 */
 }
 
-/* md 编辑器激活状态：只用底色/描边提示，图标颜色保持与其它工具按钮一致 */
-#md-mode-btn.active,
-#file-md-mode-btn.active{
-    background: rgba(0,0,0,.06);
-    color: #909399;
-    border-color: #c0c4cc !important;
-}
+/* md 编辑器激活状态：只用底色/描边提示，图标颜色保持与其它工具按钮一致。
+   高亮块（内缩 1px 的 ::before）见 common.css，与只读按钮共用同一套样式 */
 
 /* 左侧目录（TOC）：absolute 脱离文档流，避免使用 flex */
 #last-note-board{
@@ -211,10 +206,16 @@ body.toc-resizing #md-toc-resizer{
     max-width: 100%;
     border-radius: 4px;
 }
-/* 水平分割线化为细线，观感更干净 */
+/* 水平分割线化为细线：借助 Milkdown 的 content-box 背景画线，让 1px 线垂直居中，
+   上下留白均匀；固定颜色，避免老版 Chromium 不支持 color-mix 导致线消失。 */
 #md-editor .milkdown .ProseMirror hr{
     border: none;
-    border-top: 1px solid #e4e7ed;
+    background-color: #e4e7ed;
+    background-clip: content-box;
+}
+/* 选中分割线时保留高亮（固定色，避免 color-mix） */
+#md-editor .milkdown .ProseMirror hr.ProseMirror-selectednode{
+    background-color: #ccd0d7;
 }
 /* 引用块与有序/无序列表缩进对齐内容区 */
 #md-editor .milkdown .ProseMirror blockquote,

@@ -92,7 +92,7 @@ function RealizeCacheOnString(md){
 // 用最新编辑器 markdown 重新应用缓存，写入 #last-note 并驱动保存/TOC（不回写编辑器）
 function OnImageCacheUpdated(){
     let md = '';
-    try{ md = (md_editor_state.crepe ? md_editor_state.crepe.getMarkdown() : '') || ''; }catch(e){ md = ''; }
+    try{ md = GetMdEditorMarkdown(); }catch(e){ md = ''; }
     if(!md) md = $("#last-note").val();
     let out = RealizeCacheOnString(md);
     if(out === $("#last-note").val()) return;

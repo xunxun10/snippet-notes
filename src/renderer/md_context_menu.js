@@ -1,5 +1,5 @@
 // 本地 md 编辑器右键菜单：插入图片、表格、链接及常用块级格式
-// 仅作用于 Crepe 编辑器（#md-editor .ProseMirror）；只读模式下显示提示，禁止编辑操作。
+// 仅作用于 Crepe 编辑器（#md-editor .ProseMirror）；只读模式下顶部提供“进入编辑模式”入口，禁止编辑操作。
 // 同时在 md 菜单和文本编辑区（#last-note）菜单中提供 Markdown / 文本编辑模式切换。
 // 插入/格式操作统一走 Milkdown 自带命令（milkdown.min.js 补丁暴露的 runMilkdownCommand），
 // 与编辑器快捷键、斜杠菜单使用同一套命令，避免自行拼装 ProseMirror 节点导致行为差异。
@@ -497,9 +497,9 @@
                 if(!IsEditable()){
                     return {
                         items: {
-                            readonly: {
-                                name: '只读模式下不可编辑',
-                                disabled: true,
+                            editMode: {
+                                name: '进入编辑模式',
+                                callback: function(){ SetFileReadonly(false); },
                             },
                             sep: { type: 'cm_seperator' },
                             switchText: {

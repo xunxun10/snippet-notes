@@ -1,7 +1,75 @@
 // 渲染进程：Markdown 编辑器（Crepe）显示 / 隐藏 / 模式切换
 
 
-let md_editor_state = { shown: false, crepe: null };
+let md_editor_state = { shown: false, crepe: null, frontmatter: false };
+
+// ---- YAML frontmatter 兼容（skill 格式 md） ----
+// Crepe 不支持 frontmatter：开头的 --- 之后紧接正文、再来一行 --- 时，后者会被当成 setext
+// 标题下划线，导致 name/description 变成大标题且行间软换行被合并（说明不换行）。这里只在
+// 显示层转换：正文行尾加两个空格形成硬换行，关闭 --- 前补空行使其成为分割线；从编辑器取回
+// 内容时再还原为 --- 形式，保证 #last-note 与磁盘内容不被改写。
+const MD_FM_KEY_LINE = /^[A-Za-z][\w.-]*[ \t]*:/;
+// 粗略校验 YAML frontmatter 正文：允许空行、注释、顶层键值和缩进的续行/子项
+function IsMdFrontmatterBody(text){
+    let has_key = false;
+    let lines = text.split(/\r?\n/);
+    for(let i = 0; i < lines.length; i++){
+        let line = lines[i];
+        if(line.trim() === '' || /^\s*#/.test(line) || /^\s+/.test(line)){ continue; }
+        if(MD_FM_KEY_LINE.test(line)){ has_key = true; continue; }
+        return false;
+    }
+    return has_key;
+}
+function MatchMdFrontmatter(md){
+    if(!md){ return null; }
+    let m = md.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
+    if(!m || !IsMdFrontmatterBody(m[1])){ return null; }
+    return m;
+}
+function MdFrontmatterToEditor(md){
+    let m = MatchMdFrontmatter(md);
+    if(!m){ return md; }
+    // frontmatter 正文按行显示：行首空格换成不换行空格（保留缩进且避免被解析成列表/代码块），
+    // 行尾加两个空格形成硬换行（最后一行和空行不加）；
+    // 关闭分割线前补一个空行，避免它被当成 setext 标题下划线
+    let lines = m[1].split(/\r?\n/);
+    let body = lines.map((line, i) => {
+        let out = line.replace(/^ +/, spaces => '\u00A0'.repeat(spaces.length));
+        return (i === lines.length - 1 || line === '') ? out : out + '  ';
+    }).join('\n');
+    return '---\n' + body + '\n\n---\n' + md.slice(m[0].length);
+}
+function MdEditorToFrontmatter(md){
+    if(!md){ return md; }
+    let lines = md.split('\n');
+    // 第一行应是我们插入的分割线（Crepe 会序列化成 ***）
+    if(!/^(?:-{3,}|\*{3,}|_{3,})[ \t]*$/.test(lines[0])){ return md; }
+    // 找关闭分割线
+    let close = -1;
+    for(let i = 1; i < lines.length; i++){
+        if(/^(?:-{3,}|\*{3,}|_{3,})[ \t]*$/.test(lines[i])){ close = i; break; }
+    }
+    if(close < 0){ return md; }
+    let body_lines = lines.slice(1, close);
+    // 去掉分割线后、关闭分割线前的空行（生成时补的分隔空行）
+    while(body_lines.length && body_lines[0].trim() === ''){ body_lines.shift(); }
+    while(body_lines.length && body_lines[body_lines.length - 1].trim() === ''){ body_lines.pop(); }
+    // 去掉行尾硬换行标记（反斜杠或两个以上空格），行首不换行空格还原为空格
+    let body = body_lines.map(line => {
+        let out = line.replace(/[ \t]*(?:\\|[ \t]{2,})[ \t]*$/, '');
+        return out.replace(/^\u00A0+/, spaces => ' '.repeat(spaces.length));
+    }).join('\n');
+    let rest = lines.slice(close + 1).join('\n');
+    return '---\n' + body + '\n---\n' + rest;
+}
+// 取编辑器内容的统一入口：图片链接现实化前先还原 frontmatter
+function GetMdEditorMarkdown(){
+    let md = '';
+    try{ md = (md_editor_state.crepe ? md_editor_state.crepe.getMarkdown() : '') || ''; }catch(e){ md = ''; }
+    if(md && md_editor_state.frontmatter){ md = MdEditorToFrontmatter(md); }
+    return md;
+}
 
 
 // milkdown.min.js 在 index.html 中同步加载，md模式下可立即使用
@@ -28,6 +96,8 @@ function ShowMdEditor(restore){
     $("#file-md-mode-btn").addClass('active').attr('title', '切换为文本模式');
     // 设置编辑器高度后重建 Crepe（所见即所得），数据源为 #last-note
     mdDiv.css('height', GetEditorHeight() + 'px');
+    // 记录当前文档是否含 YAML frontmatter，取回编辑器内容时据此还原
+    md_editor_state.frontmatter = !!MatchMdFrontmatter($("#last-note").val());
     // 关闭原生拼写检查，避免英文单词下方出现红色波浪线
     mdDiv.attr('spellcheck', 'false');
     md_editor_state.shown = true;
@@ -39,7 +109,7 @@ function ShowMdEditor(restore){
     }
     md_editor_state.crepe = new MilkdownCrepe({
         root: mdDiv[0],
-        defaultValue: $("#last-note").val(),
+        defaultValue: MdFrontmatterToEditor($("#last-note").val() || ""),
         features: {
             [MilkdownCrepe.Feature.AI]: false,
             // 只读模式下隐藏工具栏（禁用一切编辑入口）
@@ -56,6 +126,8 @@ function ShowMdEditor(restore){
             // 只读模式下编辑器可能自动格式化内容（如补全末尾换行、规范化原始格式），
             // 此时不写回 #last-note，否则关闭时与磁盘内容比较会出现差异，误报"文档已修改"
             if(GetFileReadonly()){ return; }
+            // 还原为源格式的 frontmatter，保证 #last-note 与磁盘内容一致
+            if(md_editor_state.frontmatter){ md = MdEditorToFrontmatter(md); }
             // 把 blob 图片链接现实化为持久链接（base64/本地相对路径）
             md = RealizeBlobLinks(md);
             $("#last-note").val(md);
@@ -76,7 +148,7 @@ function ShowMdEditor(restore){
         // 使tab上的变更标记与保存/关闭检查一致；仅当本实例仍为当前编辑器且非只读时同步
         //（只读模式下不反馈格式化，避免误报变更标记）
         if(file_data.mode && !GetFileReadonly() && md_editor_state.crepe === crepe){
-            try{ $("#last-note").val(RealizeCacheOnString(crepe.getMarkdown())); }catch(e){}
+            try{ $("#last-note").val(RealizeCacheOnString(GetMdEditorMarkdown())); }catch(e){}
         }
         TriggerNoteInput();
         if(restore && md_editor_state.crepe === crepe){
@@ -105,7 +177,7 @@ function HideMdEditor(update_last_note = true){
     $("#file-md-mode-btn").removeClass('active').attr('title', 'markdown编辑器');
     // 更新last-note为md编辑器的内容（只读模式下编辑器内容可能已被自动格式化，不写回，避免误报变更）
     if(update_last_note && md_editor_state.crepe && !GetFileReadonly()){
-        try{ $("#last-note").val(RealizeCacheOnString(md_editor_state.crepe.getMarkdown())); }catch(e){}
+        try{ $("#last-note").val(RealizeCacheOnString(GetMdEditorMarkdown())); }catch(e){}
         TriggerNoteInput();
     }
     // 释放 Crepe 实例

@@ -217,8 +217,8 @@ function GetCurModifyNoteContent(){
     if (md_editor_state.shown && md_editor_state.crepe){
         try {
             // 编辑器内图片仍是 blob 临时链接，导出前统一现实化为持久链接（base64/相对路径），
-            // 避免 blob 反向覆盖 #last-note 与已保存内容
-            return RealizeCacheOnString(md_editor_state.crepe.getMarkdown());
+            // 避免 blob 反向覆盖 #last-note 与已保存内容；GetMdEditorMarkdown 同时还原 frontmatter
+            return RealizeCacheOnString(GetMdEditorMarkdown());
         } catch (error) {
             //ShowError("get md editor error, " + error);
             return $("#last-note").val();

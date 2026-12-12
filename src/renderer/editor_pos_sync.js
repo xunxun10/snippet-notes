@@ -6,10 +6,44 @@
 function MdPosNormalize(s){
     return String(s || "").replace(/[\s#*_`~>$|\[\]()!+-]/g, "");
 }
-// 去掉 md 行首/行内语法，保留可见文字（含空格），用于源码行与渲染块之间的位置换算
+// 行首块级标记（缩进 + 可叠加的引用/标题/列表标记，任务列表含复选框）占用的长度。
+// 缩进只在后面紧跟块级标记时计入（嵌套列表）；普通行/代码行的缩进由续行换算单独处理
 function MdBlockPrefixLen(line){
-    const m = /^(\s{0,3})(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/.exec(String(line || ""));
+    const m = /^\s*(?:(?:#{1,6}\s+)|(?:>\s*)|(?:[-*+]\s+(?:\[[ xX]\]\s*)?)|(?:\d+[.)]\s+))+/.exec(String(line || ""));
     return m ? m[0].length : 0;
+}
+// 行首是否有块级标记（用于判断下一行是否另起一个 md 块；只有缩进的续行不算）
+function MdBlockMarkerLen(line){
+    const m = /^\s*(?:(?:#{1,6}\s+)|(?:>\s*)|(?:[-*+]\s+(?:\[[ xX]\]\s*)?)|(?:\d+[.)]\s+))+/.exec(String(line || ""));
+    return m ? m[0].length : 0;
+}
+// 行首缩进长度（列表项/段落的续行缩进不算正文）
+function MdIndentLen(line){
+    const m = /^\s*/.exec(String(line || ""));
+    return m ? m[0].length : 0;
+}
+// 是否为 fenced code 的围栏行
+function MdIsFenceLine(line){
+    return /^\s*(?:`{3,}|~{3,})/.test(String(line || ""));
+}
+// 标记每行是否处于 fenced code 块内（围栏行本身也算）：代码缩进属于正文，不能按续行剥离
+function MdFenceFlags(lines){
+    const flags = [];
+    let inFence = false, mark = "";
+    for(const line of lines){
+        const m = /^\s*(`{3,}|~{3,})/.exec(String(line || ""));
+        if(inFence){
+            flags.push(true);
+            if(m && m[1][0] === mark){ inFence = false; }
+        }else if(m){
+            flags.push(true);
+            inFence = true;
+            mark = m[1][0];
+        }else{
+            flags.push(false);
+        }
+    }
+    return flags;
 }
 function MdStripInlineBody(s){
     s = String(s || "");
@@ -34,16 +68,110 @@ function MdVisibleCol(line, rawCol){
     if(rawCol <= pre){ return 0; }
     return MdStripInlineBody(line.substring(pre, rawCol)).length;
 }
+// 可见字符位置对应的正文下标（body 已去掉行首块级标记）
+function MdRawColInBody(body, visibleCol){
+    if(visibleCol <= 0){ return 0; }
+    body = String(body || "");
+    for(let i = 1; i <= body.length; i++){
+        if(MdStripInlineBody(body.substring(0, i)).length >= visibleCol){ return i; }
+    }
+    return body.length;
+}
 // 可见字符位置对应的源码行内下标（用于把渲染块内的光标位置换算回源码）
 function MdRawCol(line, visibleCol){
     line = String(line || "");
     const pre = MdBlockPrefixLen(line);
-    if(visibleCol <= 0){ return pre; }
-    const body = line.substring(pre);
-    for(let i = 1; i <= body.length; i++){
-        if(MdStripInlineBody(body.substring(0, i)).length >= visibleCol){ return pre + i; }
+    return pre + MdRawColInBody(line.substring(pre), visibleCol);
+}
+// 某行是否另起一个 md 块（标题/引用/列表项/表格/代码围栏/分隔线/空行）
+function MdStartsNewBlock(line){
+    const s = String(line || "");
+    if(!s.trim()){ return true; }
+    if(MdIsFenceLine(s)){ return true; }
+    if(/^\s*\|/.test(s)){ return true; }
+    if(/^\s*(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/.test(s)){ return true; }
+    return MdBlockMarkerLen(s) > 0;
+}
+// 向上找到某行所属 md 块的起始行（软换行的续行与块首行返回同一行）
+function MdBlockStartLine(lines, i){
+    let si = Math.max(0, Math.min(i, lines.length - 1));
+    while(si > 0 && !MdStartsNewBlock(lines[si]) && String(lines[si - 1] || "").trim()){
+        si--;
+        if(MdStartsNewBlock(lines[si])){ break; }
     }
-    return line.length;
+    return si;
+}
+// 块内可见列 -> 源码下标：块首行去掉块级标记，续行去掉缩进，行间软换行计 1 个可见字符
+// （与 md 编辑器里 textBetween 把软换行当作 "\n" 后计入列号一致）
+// fence：MdFenceFlags 结果；代码块内沿用按行换算，避免把代码缩进当作续行缩进剥掉
+function MdBlockRawIndex(lines, starts, blockStart, visibleCol, fence){
+    if(blockStart < 0 || blockStart >= lines.length){ return -1; }
+    if(fence && fence[blockStart]){ return -1; }
+    let remain = Math.max(0, visibleCol | 0);
+    let i = blockStart;
+    while(i < lines.length){
+        // 块首行去掉块级标记；无标记时缩进也不属于正文（列表项内的缩进段落等）
+        const pre = (i === blockStart) ? (MdBlockPrefixLen(lines[i]) || MdIndentLen(lines[i])) : MdIndentLen(lines[i]);
+        const body = String(lines[i] || "").substring(pre);
+        const visLen = MdStripInlineBody(body).length;
+        if(remain <= visLen){
+            return starts[i] + pre + MdRawColInBody(body, remain);
+        }
+        remain -= visLen;
+        const next = lines[i + 1];
+        if(next == null || !String(next).trim() || MdStartsNewBlock(next)){ return -1; }
+        remain -= 1;    // 软换行
+        i++;
+    }
+    return -1;
+}
+// 源码行内可见列 -> 所属块内的可见列（把前面各续行的正文长度与软换行累计进来）
+// fence：MdFenceFlags 结果；代码块内保持按行换算
+function MdColInBlock(lines, lineIndex, visibleCol, fence){
+    const col = Math.max(0, visibleCol || 0);
+    if(lineIndex == null || lineIndex < 0 || lineIndex >= lines.length){ return col; }
+    const si = MdBlockStartLine(lines, lineIndex);
+    if(fence && (fence[lineIndex] || fence[si])){ return col; }
+    let base = 0;
+    for(let i = si; i < lineIndex; i++){
+        const pre = (i === si) ? (MdBlockPrefixLen(lines[i]) || MdIndentLen(lines[i])) : MdIndentLen(lines[i]);
+        base += MdStripInlineBody(String(lines[i] || "").substring(pre)).length + 1;
+    }
+    if(MdBlockPrefixLen(lines[lineIndex]) === 0){
+        // 无块标记的行，缩进已被计入 MdVisibleCol 的可见列，块内列不需要它
+        base -= MdIndentLen(lines[lineIndex]);
+    }
+    return base + col;
+}
+// 代码块内某行对应的围栏（开围栏）行号；调用方已确认该行在代码块内
+function MdFenceStartLine(lines, lineIndex){
+    for(let i = Math.min(lineIndex, lines.length - 1); i >= 0; i--){
+        if(MdIsFenceLine(lines[i])){ return i; }
+    }
+    return -1;
+}
+// 代码块内可见列（相对围栏后首行）-> 源码下标：代码缩进与 * _ 等都属于正文，逐行按原始长度累计
+function MdCodeRawIndex(lines, starts, openFenceLine, visibleCol){
+    if(openFenceLine < 0){ return -1; }
+    let remain = Math.max(0, visibleCol | 0);
+    for(let i = openFenceLine + 1; i < lines.length; i++){
+        if(MdIsFenceLine(lines[i])){ break; }
+        const len = String(lines[i] || "").length;
+        if(remain <= len){ return starts[i] + remain; }
+        remain -= len;
+        remain -= 1;    // 换行
+    }
+    return -1;
+}
+// 代码块内源码行内列 -> 相对围栏后首行的可见列
+function MdCodeColInBlock(lines, lineIndex, visibleCol, openFenceLine){
+    const col = Math.max(0, visibleCol || 0);
+    if(openFenceLine < 0){ return col; }
+    let base = 0;
+    for(let i = openFenceLine + 1; i < lineIndex; i++){
+        base += String(lines[i] || "").length + 1;
+    }
+    return base + col;
 }
 // 解析 md 表格行（要求有外侧竖线），返回每个单元格内容在行内的起止位置（去掉两端空白）
 function ParseTableRow(line){
@@ -129,12 +257,12 @@ function TextareaCaretPoint(ta, idx){
 function TextareaCaretTop(ta, idx){
     return TextareaCaretPoint(ta, idx).top;
 }
-// 在源码中查找与锚点文字对应的行；优先在预估行附近查找，降低重复段落误匹配
+// 在源码中查找与锚点文字对应的行；优先在预估行附近查找，降低重复段落误匹配。
+// 锚点可能包含整段文字（跨多个源码行），因此逐级缩短前缀重试，保证能落到块首行
 function FindSourceLine(val, anchor, estChar, estLine){
     const key = MdPosNormalize(MdStripInline(anchor));
     if(key.length < 2){ return null; }
-    const probe = key.substring(0, 12);
-    const lines = val.split("\n");
+    const lines = String(val || "").split("\n");
     const starts = [];
     let offset = 0;
     for(const line of lines){
@@ -143,7 +271,7 @@ function FindSourceLine(val, anchor, estChar, estLine){
     }
     let center = estLine;
     if(center == null && estChar != null){
-        center = val.substring(0, Math.min(estChar, val.length)).split("\n").length - 1;
+        center = String(val || "").substring(0, Math.min(estChar, String(val || "").length)).split("\n").length - 1;
     }
     const order = [];
     if(center != null && center >= 0){
@@ -155,9 +283,20 @@ function FindSourceLine(val, anchor, estChar, estLine){
     }else{
         for(let i = 0; i < lines.length; i++){ order.push(i); }
     }
-    for(const i of order){
-        if(MdPosNormalize(MdStripInline(lines[i])).indexOf(probe) >= 0){
-            return { index: i, start: starts[i], line: lines[i] };
+    const probes = [];
+    for(const len of [12, 8, 5, 3]){
+        if(len > key.length){ continue; }
+        const probe = key.substring(0, len);
+        if(probes.indexOf(probe) < 0){ probes.push(probe); }
+    }
+    if(!probes.length){ probes.push(key.substring(0, 2)); }
+    // 先统一归一化一次，避免多个候选前缀重复处理整篇文档
+    const normLines = lines.map(function(line){ return MdPosNormalize(MdStripInline(line)); });
+    for(const probe of probes){
+        for(const i of order){
+            if(normLines[i].indexOf(probe) >= 0){
+                return { index: i, start: starts[i], line: lines[i], lines: lines, starts: starts };
+            }
         }
     }
     return null;
@@ -195,9 +334,12 @@ function CaptureTextPos(){
         let lineEnd = val.indexOf("\n", anchorIdx);
         if(lineEnd < 0){ lineEnd = val.length; }
         const line = val.substring(lineStart, lineEnd);
-        pos.anchor = MdStripInline(line).trim().substring(0, 60);
-        pos.col = idx >= 0 ? MdVisibleCol(line, idx - lineStart) : 0;
-        pos.lineIndex = val.substring(0, lineStart).split("\n").length - 1;
+        const lineIndex = val.substring(0, lineStart).split("\n").length - 1;
+        const inCode = !!MdFenceFlags(val.split("\n"))[lineIndex];
+        // 代码块内的缩进与 * _ 等都是正文，按原始列取；普通行按可见文字列取
+        pos.anchor = (inCode ? line.trim() : MdStripInline(line).trim()).substring(0, 60);
+        pos.col = idx >= 0 ? (inCode ? idx - lineStart : MdVisibleCol(line, idx - lineStart)) : 0;
+        pos.lineIndex = lineIndex;
         // 光标在表格行内：记录单元格与行信息，切到 md 时按表格结构定位
         if(idx >= 0 && /^\s*\|/.test(line)){
             const cells = ParseTableRow(line);
@@ -298,7 +440,8 @@ function CaptureMdPos(){
             pos.anchor = node.textContent.trim().replace(/\s+/g, " ").substring(0, 60);
             if(useCaret){
                 try{
-                    pos.col = view.state.doc.textBetween(start, target, "\n", "\n").replace(/\s+/g, " ").length;
+                    // 保留原始字符数（不折叠连续空格/制表符），否则代码块与多空格正文的列会偏小
+                    pos.col = view.state.doc.textBetween(start, target, "\n", "\n").length;
                 }catch(e){
                     pos.col = Math.max(0, target - start);
                 }
@@ -384,8 +527,22 @@ function RestoreTextPos(pos){
     if(!target && pos.anchor){
         const found = FindSourceLine(val, pos.anchor, est, pos.lineIndex);
         if(found){
-            const rawCol = MdRawCol(found.line, pos.col || 0);
-            target = { idx: Math.min(val.length, found.start + rawCol) };
+            // 列表项/段落可能软换行成多行源码：先按整块（含续行）换算，失败再退回单行换算
+            const fence = MdFenceFlags(found.lines);
+            let raw = -1;
+            if(fence[found.index]){
+                // 代码块：代码缩进属于正文，按围栏后首行起逐行累计
+                raw = MdCodeRawIndex(found.lines, found.starts, MdFenceStartLine(found.lines, found.index), pos.col || 0);
+            }else{
+                const blockStart = MdBlockStartLine(found.lines, found.index);
+                raw = MdBlockRawIndex(found.lines, found.starts, blockStart, pos.col || 0, fence);
+            }
+            if(raw >= 0){
+                target = { idx: Math.min(val.length, raw) };
+            }else{
+                const rawCol = MdRawCol(found.line, pos.col || 0);
+                target = { idx: Math.min(val.length, found.start + rawCol) };
+            }
         }
     }
     if(!target && pos.anchor){

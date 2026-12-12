@@ -11,14 +11,10 @@ function GetFileReadonly(){
 function ApplyFileReadonlyUI(){
     let ro = GetFileReadonly();
     $("#last-note").prop('readonly', ro);
-    let lock = $("#file-lock-btn");
-    if(ro){
-        // 只读状态显示铅笔，表示点击可进入编辑
-        lock.addClass('glyphicon-pencil').removeClass('glyphicon-eye-open').attr('title', '只读模式，点击进入编辑');
-    }else{
-        // 编辑状态显示睁眼，表示点击可切换为只读查看
-        lock.removeClass('glyphicon-pencil').addClass('glyphicon-eye-open').attr('title', '编辑模式，点击切换为只读');
-    }
+    // 图标固定为锁，只读激活时高亮按钮
+    $("#file-lock-btn")
+        .toggleClass('active', ro)
+        .attr('title', ro ? '只读模式，点击进入编辑' : '编辑模式，点击切换为只读');
     $("#file-diff-btn").toggleClass('disabled', ro);
     $("#file-replace-btn").toggleClass('disabled', ro);
     $("#file-new-btn").toggleClass('disabled', ro);

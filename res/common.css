@@ -307,7 +307,8 @@ body.file-mode #last-note-board{
 /* markdown 模式切换图标：方框 M 徽标（笔记/文件模式共用）。
    16px 图标 + 左右各 6px，按钮宽度与 12px glyphicon 按钮一致 */
 #note-nav-tabs #md-mode-btn,
-#file-nav-tabs #file-md-mode-btn{
+#file-nav-tabs #file-md-mode-btn,
+#file-nav-tabs #file-lock-btn{
     padding-left: 6px !important;
     padding-right: 6px !important;
 }
@@ -323,6 +324,47 @@ body.file-mode #last-note-board{
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
+}
+/* 文件只读切换图标：统一的空心锁，只读激活时按钮高亮（与 md 模式按钮激活样式一致） */
+.lock-icon{
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    vertical-align: middle;
+    position: relative;
+    top: -1px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+/* 激活高亮块：内缩 1px 单独绘制，按钮占位/内边距完全不动。
+   这样 md 模式与只读两个相邻按钮同时激活时，两个高亮块之间留出 4px（原为 2px），
+   未激活状态下各按钮的图标间距不受影响。
+   注：::before 的 left/right/top/bottom 相对 padding box，按钮本身有 1px 透明边框，
+   所以高亮块实际是 30x30 的按钮内 28x28；若以后把按钮边框改成 0，这里的偏移要改为 1px */
+#md-mode-btn.active,
+#file-md-mode-btn.active,
+#file-lock-btn.active{
+    background: transparent;
+    color: #909399;
+    border-color: transparent !important;
+    position: relative;
+}
+#md-mode-btn.active::before,
+#file-md-mode-btn.active::before,
+#file-lock-btn.active::before{
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border: 1px solid #c0c4cc;
+    border-radius: 4px;
+    background: rgba(0,0,0,.06);
+    pointer-events: none;
 }
 
 

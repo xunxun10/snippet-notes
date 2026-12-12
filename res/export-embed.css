@@ -87,10 +87,11 @@
     max-width: 100%;
     border-radius: 4px;
 }
-/* 分割线细线 */
+/* 分割线细线：与编辑器一致，线垂直居中、上下留白均匀 */
 .md-export .milkdown .ProseMirror hr{
     border: none;
-    border-top: 1px solid #e4e7ed;
+    background-color: #e4e7ed;
+    background-clip: content-box;
 }
 /* 引用/列表缩进与内容区对齐 */
 .md-export .milkdown .ProseMirror blockquote,

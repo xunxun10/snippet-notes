@@ -145,7 +145,18 @@ function RestoreMdPos(pos){
         });
         const block = PickNearestBlock(view, blocks, root, pos);
         if(block){
-            const target = TextPosInBlock(block, pos.col || 0);
+            let col = pos.col || 0;
+            if(pos.fromText && pos.lineIndex != null){
+                // 文本模式的光标可能落在列表项/段落的续行或代码块内，换算成从块首行算起的可见列
+                const srcLines = ($("#last-note").val() || "").split("\n");
+                const fence = MdFenceFlags(srcLines);
+                if(fence[pos.lineIndex]){
+                    col = MdCodeColInBlock(srcLines, pos.lineIndex, col, MdFenceStartLine(srcLines, pos.lineIndex));
+                }else{
+                    col = MdColInBlock(srcLines, pos.lineIndex, col, fence);
+                }
+            }
+            const target = TextPosInBlock(block, col);
             try{
                 const Sel = view.state.selection.constructor;
                 view.dispatch(view.state.tr.setSelection(Sel.near(view.state.doc.resolve(target))));
