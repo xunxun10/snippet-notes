@@ -13,9 +13,8 @@ function ShowDiff(pre_content, cur_content, title='note diff', diff_mode=null){
         return;
     }
 
-    // 会话级保存设置（内存中），每次打开比较界面生效但不写入磁盘
-    if(typeof window._diff_saved_settings === 'undefined') window._diff_saved_settings = {};
-    var _diff_saved_settings = window._diff_saved_settings;
+    // diff 面板设置（持久化到 sys.conf，键名 diff_config；启动时已加载）
+    var _diff_saved_settings = g_diff_config;
 
     // 比对模式：显式传入的diff_mode优先，其次使用diff设置中保存的模式，默认按字母
     var mode = diff_mode || _diff_saved_settings.mode || 'char';
@@ -363,9 +362,9 @@ function ShowDiff(pre_content, cur_content, title='note diff', diff_mode=null){
         gutter.style.height = gutterHeight + 'px';
     }
 
-    // 首次渲染：使用已保存设置（如果有）；"只显示变更行"默认勾选
+    // 首次渲染：使用已保存设置（如果有）；"只显示变更行"默认不勾选
     var initRegex = _diff_saved_settings.regex || '';
-    var initOnly = _diff_saved_settings.onlyChanges !== false;
+    var initOnly = _diff_saved_settings.onlyChanges === true;
     var initExclude = _diff_saved_settings.excludeRegex || '';
     render(initRegex, initOnly, initExclude);
     MyModal.Info(display, title, '1000px', '600px', 'diff');
@@ -374,11 +373,102 @@ function ShowDiff(pre_content, cur_content, title='note diff', diff_mode=null){
     var diff_btns = $("<div class='diff-btns'></div>");
     var top_btn = $("<button class='btn btn-default diff-top-btn' title='跳转到第一个变更'><span class='glyphicon glyphicon-arrow-up'></span></button>");
     var pre_btn = $("<button class='btn btn-default diff-pre-btn' title='前一个变更'><span class='glyphicon glyphicon-chevron-up'></span></button>");
-    var next_btn = $("<button class='btn btn-default diff-next-btn' title='后一个变更'><span class='glyphicon glyphicon-chevron-down'></button>");
+    var next_btn = $("<button class='btn btn-default diff-next-btn' title='后一个变更'><span class='glyphicon glyphicon-chevron-down'></span></button>");
     // 添加拷贝之前之后的内容按钮
     var pre_copy_btn = $("<button class='btn btn-default diff-pre-copy-btn' title='拷贝原始数据内容'><span class='glyphicon glyphicon-file'> </span></button>");
 
     var settings_btn = $("<button class='btn btn-default diff-settings-btn' title='显示/过滤设置'><span class='glyphicon glyphicon-cog'></span></button>");
+
+    var diff_info_el = display[0];
+
+    // 变更片段（带颜色的span），位置以 #diff-info 可视区域为参照计算
+    // 同一行可能包含多个片段（如红绿混合），按行去重，确保每次跳转落到一个变更行
+    function getChangeSpans(){
+        var raw_spans = display.find('.diff-span').toArray();
+        var anchors = [];
+        var last_top = null;
+        for(var i = 0; i < raw_spans.length; i++){
+            var top = Math.round(raw_spans[i].getBoundingClientRect().top);
+            if(top !== last_top){
+                anchors.push(raw_spans[i]);
+                last_top = top;
+            }
+        }
+        return anchors;
+    }
+    function getDiffRect(){
+        return diff_info_el.getBoundingClientRect();
+    }
+    // 滚动到指定变更片段：将其定位到可视区域上部（约1/3高度处），便于看到上下文
+    var CHANGE_SCROLL_RATIO = 0.35;
+    function scrollToChange(span_el){
+        if(!span_el) return;
+        var delta = span_el.getBoundingClientRect().top - getDiffRect().top;
+        var target_offset = Math.max(40, Math.round(diff_info_el.clientHeight * CHANGE_SCROLL_RATIO));
+        diff_info_el.scrollTop += delta - target_offset;
+    }
+    // 当前可视区域上方最后一个变更片段（没有则返回null）
+    function findPrevChangeSpan(){
+        var spans = getChangeSpans();
+        var container_top = getDiffRect().top;
+        var found = null;
+        for(var i = 0; i < spans.length; i++){
+            if(spans[i].getBoundingClientRect().bottom <= container_top + 1){
+                found = spans[i];
+            }else{
+                break;
+            }
+        }
+        return found;
+    }
+    // 当前可视区域下方第一个变更片段（没有则返回null）
+    function findNextChangeSpan(){
+        var spans = getChangeSpans();
+        var container_bottom = getDiffRect().bottom;
+        for(var i = 0; i < spans.length; i++){
+            if(spans[i].getBoundingClientRect().top >= container_bottom - 1){
+                return spans[i];
+            }
+        }
+        return null;
+    }
+    // 没有上一个/下一个变更时置灰对应按钮
+    function updateNavButtons(){
+        var container_top = getDiffRect().top;
+        var container_bottom = getDiffRect().bottom;
+        var raw_spans = display.find('.diff-span').toArray();
+        var has_prev = false;
+        var has_next = false;
+        for(var i = 0; i < raw_spans.length; i++){
+            var rect = raw_spans[i].getBoundingClientRect();
+            if(rect.bottom <= container_top + 1){
+                has_prev = true;
+            }else if(rect.top >= container_bottom - 1){
+                has_next = true;
+                break;
+            }
+        }
+        pre_btn.prop('disabled', !has_prev);
+        next_btn.prop('disabled', !has_next);
+    }
+    // 滚动时用requestAnimationFrame节流，避免长文档反复计算
+    var nav_update_pending = false;
+    function scheduleNavUpdate(){
+        if(nav_update_pending) return;
+        nav_update_pending = true;
+        requestAnimationFrame(()=>{
+            nav_update_pending = false;
+            updateNavButtons();
+        });
+    }
+    // 跳转到第一个变更点
+    function jumpToFirstChange(){
+        var spans = getChangeSpans();
+        if(spans.length > 0){
+            diff_info_el.scrollTop = 0;
+            scrollToChange(spans[0]);
+        }
+    }
 
     // 根据设置状态更新图标
     function updateSettingsIcon(){
@@ -402,60 +492,30 @@ function ShowDiff(pre_content, cur_content, title='note diff', diff_mode=null){
     diff_btns.append(settings_btn);
 
     pre_btn.click(()=>{
-        var cur_span_parent = $("#diff-info");
-        var cur_span_parent_scroll_top = cur_span_parent.scrollTop();
-        var find_flag = false;
-        // 倒序遍历#diff-info内的span元素
-        $($("#diff-info .diff-span").toArray().reverse()).each(function(index, ele_dom){
-            // 遍历#diff-info内的span元素，找到位于可视区域的前一个span元素
-            var cur_span = $(ele_dom);
-            // 相对于可视区域的位置
-            var cur_span_top = cur_span.position().top;
-            if(cur_span_top < 0){
-                cur_span_parent.scrollTop(cur_span_parent_scroll_top + cur_span_top - 30);
-                find_flag = true;
-                return false;
-            }
-        });
-        if(!find_flag){
-            // 提示已无数据
+        var span = findPrevChangeSpan();
+        if(span){
+            scrollToChange(span);
+        }else{
             MyModal.Toast("已到顶");
         }
+        updateNavButtons();
     });
     next_btn.click(()=>{
-        var cur_span_parent = $("#diff-info");
-        var cur_span_parent_scroll_top = cur_span_parent.scrollTop();
-        var find_flag = false;
-        // 顺序遍历#diff-info内的span元素
-        $("#diff-info .diff-span").each(function(index, ele_dom){
-            // 遍历#diff-info内的span元素，找到位于可视区域的前一个span元素
-            var cur_span = $(ele_dom);
-            // 相对于可视区域的位置
-            var cur_span_top = cur_span.position().top;
-            if(cur_span_top > 0){
-                if(cur_span_top < cur_span_parent.height()){
-                    return; // continue
-                }
-                cur_span_parent.scrollTop(cur_span_parent_scroll_top + cur_span_top - 30);
-                find_flag = true;
-                return false;
-            }
-        });
-        if(!find_flag){
-            // 提示已无数据
+        var span = findNextChangeSpan();
+        if(span){
+            scrollToChange(span);
+        }else{
             MyModal.Toast("已到底");
         }
+        updateNavButtons();
     });
     top_btn.click(()=>{
-        var cur_span_parent = $("#diff-info");
-        cur_span_parent.scrollTop(0);
-        // 跳转到第一个变更
-        var first_span = $("#diff-info .diff-span").first();
-        if(first_span.length > 0){
-            var first_span_top = first_span.position().top;
-            cur_span_parent.scrollTop(first_span_top - 30);
-        }
+        jumpToFirstChange();
+        updateNavButtons();
     });
+
+    // 滚动时刷新按钮状态
+    diff_info_el.addEventListener('scroll', scheduleNavUpdate);
 
     pre_copy_btn.click(()=>{
         CopyText(pre_content);
@@ -466,7 +526,7 @@ function ShowDiff(pre_content, cur_content, title='note diff', diff_mode=null){
         // 使用已保存的默认值回显
         var saved = _diff_saved_settings || {};
         var savedRegex = saved.regex || '';
-        var savedOnly = (saved.onlyChanges !== false) ? 'checked' : '';
+        var savedOnly = (saved.onlyChanges === true) ? 'checked' : '';
         var savedExclude = saved.excludeRegex || '';
         var modeCharChecked = mode === 'char' ? 'checked' : '';
         var modeWordChecked = mode === 'word' ? 'checked' : '';
@@ -503,20 +563,49 @@ function ShowDiff(pre_content, cur_content, title='note diff', diff_mode=null){
             if(excludeRegexStr){
                 try{ new RegExp(excludeRegexStr); }catch(e){ MyModal.Alert('排除正则表达式无效: ' + e); return; }
             }
-            // 保存设置到会话内存（不写入磁盘）
+            // 保存设置并持久化到 sys.conf（键名 diff_config）
             _diff_saved_settings.mode = modeStr;
             _diff_saved_settings.regex = regexStr;
             _diff_saved_settings.excludeRegex = excludeRegexStr;
             _diff_saved_settings.onlyChanges = onlyChanges;
+            CallSys('diff-config-set', _diff_saved_settings);
             // 更新设置图标
             updateSettingsIcon();
             // 按新模式重新计算差异并渲染（行号仍使用未过滤的计数）
             diff = computeDiff(modeStr);
             render(regexStr, onlyChanges, excludeRegexStr);
+            updateNavButtons();
         }, 600, null, 'Diff Settings');
     });
 
     display.append(diff_btns);
+
+    // 首次显示时默认跳转到第一个变更点。
+    // 弹框是异步淡入的（MyModal.Info 返回时可能尚未 show），需等 #diff-info 可见可滚动后再定位
+    var diff_modal = display.closest('.modal');
+    var first_jump_done = false;
+    function jumpToFirstOnce(){
+        if(first_jump_done || diff_info_el.clientHeight <= 0){
+            return;
+        }
+        first_jump_done = true;
+        jumpToFirstChange();
+        updateNavButtons();
+    }
+    if(diff_modal.length > 0){
+        diff_modal.one('shown.bs.modal', jumpToFirstOnce);
+    }
+    // 轮询兜底：弹框显示后立即定位（不等待淡入结束），最多重试2秒
+    (function retryJump(times){
+        if(first_jump_done || times <= 0){
+            return;
+        }
+        if(diff_info_el.clientHeight > 0){
+            jumpToFirstOnce();
+        }else{
+            setTimeout(()=>retryJump(times - 1), 100);
+        }
+    })(20);
 }
 
 /**

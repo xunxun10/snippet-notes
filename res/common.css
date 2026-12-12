@@ -745,6 +745,125 @@ legend {
     color: white;
 }
 
+/* md 编辑器右键菜单：与主界面菜单风格统一 */
+.md-context-menu {
+    min-width: 150px;
+    padding: 4px 0;
+    border-color: #dee2e6;
+    border-radius: 4px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    font-size: 12px;
+}
+.md-context-menu .context-menu-item {
+    padding: 7px 16px;
+    color: #495057;
+}
+.md-context-menu .context-menu-item.context-menu-hover {
+    background-color: #007bff;
+    color: #fff;
+}
+.md-context-menu .context-menu-item.context-menu-disabled {
+    color: #bbb;
+}
+.md-context-menu .context-menu-separator {
+    height: 0;
+    padding: 0;
+    margin: 4px 0;
+    border-bottom-color: #e9ecef;
+}
+.md-context-menu .context-menu-item.has-shortcut {
+    padding-right: 82px;
+}
+.md-context-menu .md-menu-shortcut {
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #a8abb2;
+    font-size: 11px;
+    pointer-events: none;
+}
+.md-context-menu .context-menu-item.context-menu-hover > span > .md-menu-shortcut {
+    color: rgba(255, 255, 255, 0.8);
+}
+.md-context-menu .context-menu-item.context-menu-disabled > span > .md-menu-shortcut {
+    color: #ccc;
+}
+
+/* 快捷键提示弹框 */
+.md-shortcut-panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 32px;
+    padding: 2px 4px;
+}
+.md-shortcut-group {
+    margin-bottom: 18px;
+}
+.md-shortcut-group-title {
+    margin-bottom: 4px;
+    padding-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #303133;
+    border-bottom: 1px solid #ebeef5;
+}
+.md-shortcut-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+    align-items: center;
+    padding: 5px 0;
+    font-size: 12px;
+    color: #606266;
+}
+.md-shortcut-keys {
+    white-space: nowrap;
+    text-align: right;
+}
+.md-shortcut-row kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    margin: 0 1px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    color: #606266;
+    background: #f5f6f8;
+    border: 1px solid #dcdfe6;
+    border-bottom-width: 2px;
+    border-radius: 3px;
+}
+.md-shortcut-note {
+    grid-column: 1 / -1;
+    margin-top: 2px;
+    padding-top: 10px;
+    border-top: 1px dashed #ebeef5;
+    font-size: 12px;
+    color: #909399;
+}
+
+/* md 编辑器右键菜单的小型表单（插入表格/链接） */
+.md-prompt-form {
+    padding: 4px 2px;
+}
+.md-prompt-row {
+    margin-bottom: 12px;
+}
+.md-prompt-row:last-child {
+    margin-bottom: 0;
+}
+.md-prompt-row label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: normal;
+    color: #606266;
+}
+.md-prompt-row .form-control {
+    height: 34px;
+}
+
 /* ===== 渐隐提示 Toast ===== */
 .toast-notification {
     position: fixed;

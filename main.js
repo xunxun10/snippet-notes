@@ -672,6 +672,19 @@ function HandleWebMsg(event, msg){
                 // 保存MD配置到 sys.conf
                 g_conf.Set('md_config', v);
             },
+            "diff-config-get":function(v){
+                // 返回diff面板设置（不存在时返回空对象，由前端合并默认值）
+                // ini存储为JSON字符串，读取时反序列化
+                let cfg = g_conf.GetOrSet('diff_config', {});
+                if(typeof cfg == 'string'){
+                    try{ cfg = JSON.parse(cfg); }catch(e){ cfg = {}; }
+                }
+                CallWeb('diff-config-value', cfg);
+            },
+            "diff-config-set":function(v){
+                // 保存diff面板设置到 sys.conf
+                g_conf.Set('diff_config', v);
+            },
             "save-md-image":async function(v){
                 // 把拖入MD编辑器的图片保存为本地文件，回调相对路径给前端替换blob链接
                 // 参数: {token, mdDir, mdName, dirRule, dataUrl}；token为blob url，用于回调关联

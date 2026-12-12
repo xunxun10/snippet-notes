@@ -26,6 +26,11 @@ function SyncMdCfgGlobal(){
 }
 SyncMdCfgGlobal();
 
+// diff 面板设置（持久化到 sys.conf，键名 diff_config）
+// mode: 比对模式 'char'|'word'|'line'；regex: 行文本过滤正则；excludeRegex: 排除正则
+// onlyChanges: 是否只显示变更行（默认false，即显示全部内容）
+let g_diff_config = {};
+
 // ===== 拖入/粘贴图片持久化 =====
 // Crepe 默认把图片转成 blob:file:/// 临时链接（仅当前窗口有效，保存即失效）。
 // 这里在 markdown 输出时把 blob 链接"现实化"为持久链接（base64 或本地相对路径），
@@ -361,6 +366,14 @@ if(typeof window.electronAPI != 'undefined'){
             "md-config-open":function(v){
                 // 顶部菜单 Settings > MD 配置 触发
                 ShowMdConfigModal();
+            },
+            "diff-config-value":function(v){
+                // 后台返回diff面板设置，合并到内存（之后打开的对比窗口生效）
+                if(v && typeof v == 'object'){
+                    for(let k in v){
+                        if(v[k] !== undefined){ g_diff_config[k] = v[k]; }
+                    }
+                }
             },
         }
         if(ProcessSysCall[msg.type]){
@@ -1049,27 +1062,103 @@ function GetEditorHeight(){
 function MdPosNormalize(s){
     return String(s || "").replace(/[\s#*_`~>$|\[\]()!+-]/g, "");
 }
-// 取idx所在行的文本作为锚点；空行或纯语法行（代码围栏/分隔线/表格分隔行）向后顺延到最近的内容行
-function TextAnchorAt(val, idx){
-    let p = Math.max(0, Math.min(idx, val.length));
-    for(let k = 0; k < 8 && p <= val.length; k++){
-        const ls = p > 0 ? val.lastIndexOf('\n', p - 1) + 1 : 0;
-        let le = val.indexOf('\n', p);
-        if(le < 0){ le = val.length; }
-        const line = val.substring(ls, le).trim();
-        if(line && !/^(`{3,}|~{3,}|-{3,}$|={3,}$|\*{3,}$)/.test(line) && !/^\|[\s:\-|]*$/.test(line)){
-            return line.substring(0, 40);
-        }
-        if(le >= val.length){ break; }
-        p = le + 1;
-    }
-    return "";
+// 去掉 md 行首/行内语法，保留可见文字（含空格），用于源码行与渲染块之间的位置换算
+function MdBlockPrefixLen(line){
+    const m = /^(\s{0,3})(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/.exec(String(line || ""));
+    return m ? m[0].length : 0;
 }
-// 捕获文本编辑器当前位置：光标在可视区内时以光标行为锚点，否则以滚动比例估算可视区顶部行为锚点
-// 可视区判定用内容占比而非行号（软折行时行号与像素不对应，占比判断更稳）
+function MdStripInlineBody(s){
+    s = String(s || "");
+    // 链接/图片只保留可见文字
+    s = s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+    // 强调、行内代码、删除线、表格竖线
+    return s.replace(/[*_`~|]/g, "");
+}
+function MdStripInline(s){
+    s = String(s || "");
+    return MdStripInlineBody(s.substring(MdBlockPrefixLen(s)));
+}
+// 源码行内某位置之前的可见字符数（行首块级标记不计入可见文字）
+function MdVisibleCol(line, rawCol){
+    line = String(line || "");
+    const pre = MdBlockPrefixLen(line);
+    rawCol = Math.max(0, rawCol);
+    if(rawCol <= pre){ return 0; }
+    return MdStripInlineBody(line.substring(pre, rawCol)).length;
+}
+// 可见字符位置对应的源码行内下标（用于把渲染块内的光标位置换算回源码）
+function MdRawCol(line, visibleCol){
+    line = String(line || "");
+    const pre = MdBlockPrefixLen(line);
+    if(visibleCol <= 0){ return pre; }
+    const body = line.substring(pre);
+    for(let i = 1; i <= body.length; i++){
+        if(MdStripInlineBody(body.substring(0, i)).length >= visibleCol){ return pre + i; }
+    }
+    return line.length;
+}
+// 用隐藏 div 估算 textarea 内某个字符位置的纵向像素（相对内容顶部，含 padding）
+function TextareaCaretTop(ta, idx){
+    if(!ta){ return 0; }
+    const cs = window.getComputedStyle(ta);
+    const div = document.createElement("div");
+    div.style.cssText = [
+        "position:absolute", "left:-99999px", "top:0", "visibility:hidden",
+        "box-sizing:border-box", "overflow:hidden", "white-space:pre-wrap",
+        "word-wrap:break-word", "word-break:break-all", "border:0",
+        "width:" + ta.clientWidth + "px",
+        "padding:" + cs.padding,
+        "font:" + cs.font,
+        "line-height:" + cs.lineHeight,
+        "letter-spacing:" + cs.letterSpacing,
+    ].join(";");
+    div.textContent = (ta.value || "").substring(0, Math.max(0, idx));
+    const mark = document.createElement("span");
+    mark.textContent = "\u200b";
+    div.appendChild(mark);
+    document.body.appendChild(div);
+    const top = mark.offsetTop;
+    document.body.removeChild(div);
+    return top;
+}
+// 在源码中查找与锚点文字对应的行；优先在预估行附近查找，降低重复段落误匹配
+function FindSourceLine(val, anchor, estChar, estLine){
+    const key = MdPosNormalize(MdStripInline(anchor));
+    if(key.length < 2){ return null; }
+    const probe = key.substring(0, 12);
+    const lines = val.split("\n");
+    const starts = [];
+    let offset = 0;
+    for(const line of lines){
+        starts.push(offset);
+        offset += line.length + 1;
+    }
+    let center = estLine;
+    if(center == null && estChar != null){
+        center = val.substring(0, Math.min(estChar, val.length)).split("\n").length - 1;
+    }
+    const order = [];
+    if(center != null && center >= 0){
+        center = Math.min(center, lines.length - 1);
+        for(let d = 0; d < lines.length; d++){
+            if(center - d >= 0){ order.push(center - d); }
+            if(d > 0 && center + d < lines.length){ order.push(center + d); }
+        }
+    }else{
+        for(let i = 0; i < lines.length; i++){ order.push(i); }
+    }
+    for(const i of order){
+        if(MdPosNormalize(MdStripInline(lines[i])).indexOf(probe) >= 0){
+            return { index: i, start: starts[i], line: lines[i] };
+        }
+    }
+    return null;
+}
+
+// 捕获文本编辑器当前位置：光标在可视区内时精确到行内字符，否则以可视区行锚点为准
 function CaptureTextPos(){
-    const pos = { anchor: "", ratio: 0 };
-    const ta = document.getElementById('last-note');
+    const pos = { anchor: "", col: 0, ratio: 0, yFrac: 0.5, lineIndex: null };
+    const ta = document.getElementById("last-note");
     if(!ta){ return pos; }
     const val = ta.value || "";
     const scrollable = ta.scrollHeight - ta.clientHeight;
@@ -1078,18 +1167,29 @@ function CaptureTextPos(){
     }
     let idx = -1;
     if(ta.selectionStart != null && val.length > 0){
-        // 光标位置与可视区中心的内容占比接近时，视为光标在可视区内
-        const caret_frac = ta.selectionStart / val.length;
-        const view_frac = (ta.scrollTop + ta.clientHeight / 2) / ta.scrollHeight;
-        if(Math.abs(caret_frac - view_frac) < 0.12){
+        // 光标在可视区内时同步精确光标；不在可视区时只同步当前视口，避免视图跳回光标处
+        const caretTop = TextareaCaretTop(ta, ta.selectionStart);
+        const y = caretTop - ta.scrollTop;
+        if(y >= 0 && y <= ta.clientHeight){
             idx = ta.selectionStart;
+            pos.yFrac = ta.clientHeight > 0 ? y / ta.clientHeight : 0.5;
         }
     }
-    if(idx < 0 && ta.scrollTop > 0 && val.length > 0){
-        idx = Math.round(pos.ratio * val.length);
+    let anchorIdx = idx;
+    if(anchorIdx < 0 && val.length > 0){
+        // 光标不在可视区：取视口顶部附近的行走锚点，纵向固定在顶部
+        anchorIdx = Math.round(pos.ratio * (scrollable > 0 ? scrollable + ta.clientHeight : val.length));
+        anchorIdx = Math.max(0, Math.min(val.length, anchorIdx));
+        pos.yFrac = 0.03;
     }
-    if(idx >= 0){
-        pos.anchor = TextAnchorAt(val, idx);
+    if(anchorIdx >= 0){
+        const lineStart = anchorIdx > 0 ? val.lastIndexOf("\n", anchorIdx - 1) + 1 : 0;
+        let lineEnd = val.indexOf("\n", anchorIdx);
+        if(lineEnd < 0){ lineEnd = val.length; }
+        const line = val.substring(lineStart, lineEnd);
+        pos.anchor = MdStripInline(line).trim().substring(0, 60);
+        pos.col = idx >= 0 ? MdVisibleCol(line, idx - lineStart) : 0;
+        pos.lineIndex = val.substring(0, lineStart).split("\n").length - 1;
     }
     return pos;
 }
@@ -1113,24 +1213,6 @@ function FindMdAnchorIndex(md, anchor, est){
     }
     return -1;
 }
-// 获取md编辑器内当前选区所在的块级元素（段落/标题/列表项/单元格/代码行）
-function MdSelBlockEl(root){
-    try{
-        const s = window.getSelection();
-        if(!s || !s.anchorNode || !root.contains(s.anchorNode)){ return null; }
-        let el = s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode;
-        while(el && el !== root){
-            const tag = el.tagName ? el.tagName.toLowerCase() : '';
-            const cls = (typeof el.className === 'string') ? el.className : '';
-            if(tag === 'p' || /^h[1-6]$/.test(tag) || tag === 'li' || tag === 'td' || tag === 'th'
-                || cls.indexOf('cm-line') >= 0 || cls.indexOf('cm-content') >= 0 || cls.indexOf('ProseMirror') >= 0){
-                return el.classList.contains('ProseMirror') ? null : el;
-            }
-            el = el.parentElement;
-        }
-    }catch(e){}
-    return null;
-}
 // 取md编辑器可视区顶部的首个内容块（与目录高亮判定线一致：视口顶部下方40px）
 function MdViewTopBlockEl(root, pm){
     const line = root.getBoundingClientRect().top + 40;
@@ -1140,63 +1222,196 @@ function MdViewTopBlockEl(root, pm){
     }
     return null;
 }
-// 捕获md编辑器当前位置：光标所在块（需在可视区内）或可视区顶部块的文本锚点 + 滚动比例
+// 捕获md编辑器当前位置：光标所在文本块 + 块内字符偏移 + 纵向相对位置
 function CaptureMdPos(){
-    const pos = { anchor: "", ratio: 0 };
-    const root = document.getElementById('md-editor');
+    const pos = { anchor: "", col: 0, ratio: 0, yFrac: 0.5, lineIndex: null };
+    const root = document.getElementById("md-editor");
     if(!root){ return pos; }
     if(root.scrollHeight > root.clientHeight){
         pos.ratio = root.scrollTop / (root.scrollHeight - root.clientHeight);
     }
-    const pm = root.querySelector('.ProseMirror');
-    if(!pm){ return pos; }
-    let el = MdSelBlockEl(root);
-    if(el){
-        // 光标块不在可视区时改用可视区顶部块，保证跳转的是正在查看的位置
-        const r = el.getBoundingClientRect(), rr = root.getBoundingClientRect();
-        if(r.bottom <= rr.top + 40 || r.top >= rr.bottom - 40){ el = null; }
+    const view = (md_editor_state.crepe && typeof md_editor_state.crepe.getEditorView === "function")
+        ? md_editor_state.crepe.getEditorView() : null;
+    if(!view || !view.state){ return pos; }
+    const sel = view.state.selection;
+    const rr = root.getBoundingClientRect();
+    let caretTop = null;
+    try{ caretTop = view.coordsAtPos(sel.from).top; }catch(e){ caretTop = null; }
+    let useCaret = caretTop != null && caretTop - rr.top >= 0 && caretTop - rr.top <= root.clientHeight;
+    let target = sel.from;
+    if(useCaret){
+        pos.yFrac = (caretTop - rr.top) / root.clientHeight;
+    }else{
+        // 光标不在可视区时，以视口顶部内容块为锚点
+        const pm = root.querySelector(".ProseMirror");
+        const el = pm ? MdViewTopBlockEl(root, pm) : null;
+        if(el){
+            try{ target = view.posAtDOM(el, 0); }catch(e){ target = sel.from; }
+        }
+        pos.yFrac = 0.03;
     }
-    if(!el){ el = MdViewTopBlockEl(root, pm); }
-    if(el && el.textContent){
-        pos.anchor = el.textContent.trim().replace(/\s+/g, ' ').substring(0, 40);
+    let $pos = null;
+    try{ $pos = view.state.doc.resolve(target); }catch(e){ $pos = null; }
+    if($pos){
+        let d = $pos.depth;
+        while(d > 0 && !$pos.node(d).isTextblock){ d--; }
+        if(d > 0){
+            const node = $pos.node(d);
+            const start = $pos.start(d);
+            pos.anchor = node.textContent.trim().replace(/\s+/g, " ").substring(0, 60);
+            if(useCaret){
+                try{
+                    pos.col = view.state.doc.textBetween(start, target, "\n", "\n").replace(/\s+/g, " ").length;
+                }catch(e){
+                    pos.col = Math.max(0, target - start);
+                }
+            }
+        }
+    }
+    // 供失败时按比例兜底
+    const val = $("#last-note").val() || "";
+    if(val){
+        pos.lineIndex = Math.round(pos.ratio * (val.split("\n").length - 1));
     }
     return pos;
 }
-// 切回文本模式后，恢复到md编辑器对应位置（锚点行首定位光标，失败时按滚动比例）
+// 切回文本模式后，恢复到md编辑器对应位置（同一行内字符 + 相同纵向相对位置）
 function RestoreTextPos(pos){
     if(!pos){ return; }
-    const ta = document.getElementById('last-note');
+    const ta = document.getElementById("last-note");
     if(!ta){ return; }
     const val = ta.value || "";
     const est = pos.ratio > 0 ? Math.round(pos.ratio * val.length) : null;
-    let idx = FindMdAnchorIndex(val, pos.anchor, est);
-    if(idx >= 0){
-        idx = val.lastIndexOf('\n', idx) + 1; // 对齐到锚点所在行行首
+    let target = null;
+    if(pos.anchor){
+        const found = FindSourceLine(val, pos.anchor, est, pos.lineIndex);
+        if(found){
+            const rawCol = MdRawCol(found.line, pos.col || 0);
+            target = { idx: Math.min(val.length, found.start + rawCol) };
+        }
+    }
+    if(!target && pos.anchor){
+        // 兼容旧锚点：直接按源码前缀查找，定位到行首
+        const idx = FindMdAnchorIndex(val, pos.anchor, est);
+        if(idx >= 0){ target = { idx: val.lastIndexOf("\n", idx) + 1 }; }
+    }
+    if(!target && pos.lineIndex != null && pos.lineIndex >= 0){
+        // 锚点为空（如光标在空行）时保留原行号，至少回到同一行
+        const lines = val.split("\n");
+        if(pos.lineIndex < lines.length){
+            let start = 0;
+            for(let i = 0; i < pos.lineIndex; i++){ start += lines[i].length + 1; }
+            target = { idx: Math.min(val.length, start) };
+        }
+    }
+    if(target){
         ta.focus();
-        try{ ta.setSelectionRange(idx, idx); }catch(e){}
-        MyScroll.ToTextareaPosition('#last-note', idx);
+        try{ ta.setSelectionRange(target.idx, target.idx); }catch(e){}
+        const caretTop = TextareaCaretTop(ta, target.idx);
+        const yFrac = (pos.yFrac == null) ? 0.5 : pos.yFrac;
+        const maxTop = Math.max(0, ta.scrollHeight - ta.clientHeight);
+        ta.scrollTop = Math.max(0, Math.min(caretTop - yFrac * ta.clientHeight, maxTop));
     }else if(pos.ratio > 0 && ta.scrollHeight > ta.clientHeight){
         ta.scrollTop = Math.round(pos.ratio * (ta.scrollHeight - ta.clientHeight));
     }
     // 程序设置scrollTop不触发scroll事件，手动同步行号列
-    $(ta).trigger('scroll');
+    $(ta).trigger("scroll");
 }
-// 切到md模式后，恢复到文本编辑器对应位置（锚点所在块滚动到顶部，失败时按滚动比例）
+// 把块内可见字符偏移换算为 ProseMirror 文档位置
+function TextPosInBlock(block, visibleCol){
+    let remain = Math.max(0, visibleCol | 0);
+    let result = null;
+    // block.node.descendants 的 pos 相对块内容起点，文档位置需再加块自身的起始偏移 1
+    block.node.descendants((node, pos)=>{
+        if(result != null){ return false; }
+        if(node.isText){
+            if(remain <= node.text.length){ result = block.pos + 1 + pos + remain; return false; }
+            remain -= node.text.length;
+        }else if(node.isLeaf){
+            if(remain <= 0){ result = block.pos + 1 + pos; return false; }
+            remain -= 1;
+        }
+        return true;
+    });
+    if(result == null){
+        result = block.pos + Math.max(1, block.node.nodeSize - 1);
+    }
+    return result;
+}
+// 多个候选块时，按切换前的滚动比例选择位置最接近的块
+function PickNearestBlock(view, blocks, root, pos){
+    if(blocks.length <= 1){ return blocks[0] || null; }
+    const maxScroll = Math.max(0, root.scrollHeight - root.clientHeight);
+    const desired = pos.ratio * maxScroll + ((pos.yFrac == null) ? 0.5 : pos.yFrac) * root.clientHeight;
+    let best = null, bestDist = Infinity;
+    const rr = root.getBoundingClientRect();
+    for(const b of blocks){
+        let top;
+        try{ top = view.coordsAtPos(b.pos + 1).top - rr.top + root.scrollTop; }catch(e){ continue; }
+        const dist = Math.abs(top - desired);
+        if(dist < bestDist){ bestDist = dist; best = b; }
+    }
+    return best || blocks[0];
+}
+// 切到md模式后，恢复到文本编辑器对应位置（同一行内字符 + 相同纵向相对位置）
 function RestoreMdPos(pos){
-    const root = document.getElementById('md-editor');
+    const root = document.getElementById("md-editor");
     if(!pos || !root){ return; }
-    const pm = root.querySelector('.ProseMirror');
-    if(pos.anchor && pm){
-        const key = MdPosNormalize(pos.anchor).substring(0, 12);
-        if(key.length >= 2){
-            for(const el of pm.children){
-                if(!el.textContent){ continue; }
-                if(MdPosNormalize(el.textContent).indexOf(key) >= 0){
-                    el.scrollIntoView({ behavior: 'auto', block: 'start' });
-                    return;
-                }
+    const view = (md_editor_state.crepe && typeof md_editor_state.crepe.getEditorView === "function")
+        ? md_editor_state.crepe.getEditorView() : null;
+    const pm = root.querySelector(".ProseMirror");
+    if(!view || !view.state || !pm){ return; }
+    const key = MdPosNormalize(pos.anchor || "").substring(0, 12);
+    let placed = false;
+    if(key.length >= 2){
+        const blocks = [];
+        view.state.doc.descendants((node, nodePos)=>{
+            if(node.isTextblock && node.textContent && MdPosNormalize(node.textContent).indexOf(key) >= 0){
+                blocks.push({ node: node, pos: nodePos });
+            }
+        });
+        const block = PickNearestBlock(view, blocks, root, pos);
+        if(block){
+            const target = TextPosInBlock(block, pos.col || 0);
+            try{
+                const Sel = view.state.selection.constructor;
+                view.dispatch(view.state.tr.setSelection(Sel.near(view.state.doc.resolve(target))));
+                view.focus();
+                placed = true;
+            }catch(e){ placed = false; }
+        }
+    }
+    if(!placed && pos.lineIndex != null){
+        // 空行等没有文字锚点的情况：按原行号比例选择最近的文本块，光标落在块首
+        const lines = ($("#last-note").val() || "").split("\n");
+        if(lines.length > 0){
+            const hint = {
+                ratio: Math.max(0, Math.min(1, pos.lineIndex / Math.max(1, lines.length - 1))),
+                yFrac: pos.yFrac,
+            };
+            const blocks = [];
+            view.state.doc.descendants((node, nodePos)=>{
+                if(node.isTextblock){ blocks.push({ node: node, pos: nodePos }); }
+            });
+            const block = PickNearestBlock(view, blocks, root, hint);
+            if(block){
+                try{
+                    const Sel = view.state.selection.constructor;
+                    view.dispatch(view.state.tr.setSelection(Sel.near(view.state.doc.resolve(block.pos + 1))));
+                    view.focus();
+                    placed = true;
+                }catch(e){ placed = false; }
             }
         }
+    }
+    if(placed){
+        try{
+            const caretTop = view.coordsAtPos(view.state.selection.from).top - root.getBoundingClientRect().top + root.scrollTop;
+            const yFrac = (pos.yFrac == null) ? 0.5 : pos.yFrac;
+            const maxTop = Math.max(0, root.scrollHeight - root.clientHeight);
+            root.scrollTop = Math.max(0, Math.min(caretTop - yFrac * root.clientHeight, maxTop));
+        }catch(e){}
+        return;
     }
     if(pos.ratio > 0 && root.scrollHeight > root.clientHeight){
         root.scrollTop = Math.round(pos.ratio * (root.scrollHeight - root.clientHeight));
@@ -1829,6 +2044,8 @@ $(function(){
     CallSys('get-last-note')
     // 请求MD配置（符号类经__MD_CFG即时生效，Latex/目录在返回后应用）
     CallSys('md-config-get')
+    // 请求diff面板设置（比对模式、过滤正则、是否只显示变更行）
+    CallSys('diff-config-get')
     // 初始化MD目录宽度拖拽
     InitTocResizer()
     // 初始化文件树宽度拖拽

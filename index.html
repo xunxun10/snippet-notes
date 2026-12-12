@@ -13,7 +13,8 @@
     <script type="text/javascript" src="./lib/contextmenu/jquery.ui.position.js"></script>
     <script type="text/javascript" src="./lib/bootstrap/js/bootstrap.min.js"></script>
 
-    <!-- 注意：lib/milkdown/milkdown.min.js 内已打补丁，为 Crepe 代码块启用 CodeMirror lineWrapping（自动换行） -->
+    <!-- 注意：lib/milkdown/milkdown.min.js 内已打补丁：为 Crepe 代码块启用 CodeMirror lineWrapping（自动换行），
+         并为右键菜单暴露 getEditorView / runMilkdownCommand（调用 Milkdown 自带插入、格式命令） -->
     <script type="text/javascript" src="lib/milkdown/milkdown.min.js"></script>
 
     <script type="text/javascript" src="lib/mark/jquery.mark.js"></script>
@@ -27,6 +28,7 @@
     <script type="text/javascript" src="./src/renderer/md_export.js"></script>
     <script type="text/javascript" src="./src/renderer/find_box.js"></script>
     <script type="text/javascript" src="./src/renderer/file_tree.js"></script>
+    <script type="text/javascript" src="./src/renderer/md_context_menu.js"></script>
 
     <link href="./lib/jquery-ui-1.11.4/jquery-ui.css" rel="stylesheet" type="text/css" />
 
