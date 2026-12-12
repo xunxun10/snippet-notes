@@ -7,36 +7,36 @@
     --app-title-font-family: "Noto Serif", Cambria, "Times New Roman", Times, serif;
     --content-font-size: 14px;
     --content-line-height: 22px;
-    --sidebar-font-size: 12px;
-    --sidebar-line-height: 18px;
+    --sidebar-font-size: 13px;
+    --sidebar-line-height: 20px;
     --diff-line-height: 20px;
 }
 [data-font-size="small"]{
     --content-font-size: 13px;
     --content-line-height: 20px;
-    --sidebar-font-size: 11px;
-    --sidebar-line-height: 17px;
+    --sidebar-font-size: 12px;
+    --sidebar-line-height: 18px;
     --diff-line-height: 19px;
 }
 [data-font-size="normal"]{
     --content-font-size: 14px;
     --content-line-height: 22px;
-    --sidebar-font-size: 12px;
-    --sidebar-line-height: 18px;
+    --sidebar-font-size: 13px;
+    --sidebar-line-height: 20px;
     --diff-line-height: 20px;
 }
 [data-font-size="large"]{
     --content-font-size: 16px;
     --content-line-height: 25px;
-    --sidebar-font-size: 13px;
-    --sidebar-line-height: 20px;
+    --sidebar-font-size: 14px;
+    --sidebar-line-height: 21px;
     --diff-line-height: 23px;
 }
 [data-font-size="xlarge"]{
     --content-font-size: 18px;
     --content-line-height: 28px;
-    --sidebar-font-size: 14px;
-    --sidebar-line-height: 22px;
+    --sidebar-font-size: 15px;
+    --sidebar-line-height: 23px;
     --diff-line-height: 26px;
 }
 [data-font-family="system"]{
@@ -44,24 +44,24 @@
     --app-title-font-family: "Noto Serif", Cambria, "Times New Roman", Times, serif;
 }
 [data-font-family="yahei"]{
-    --app-font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
-    --app-title-font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    --app-font-family: "Microsoft YaHei", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    --app-title-font-family: "Microsoft YaHei", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
 }
 [data-font-family="pingfang"]{
-    --app-font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-    --app-title-font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --app-font-family: "PingFang SC", "PingFang TC", "PingFang HK", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --app-title-font-family: "PingFang SC", "PingFang TC", "PingFang HK", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 }
 [data-font-family="sourcehan"]{
-    --app-font-family: "Source Han Sans SC", "Source Han Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
-    --app-title-font-family: "Source Han Sans SC", "Source Han Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    --app-font-family: "Source Han Sans SC", "Source Han Sans CN", "Source Han Sans", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    --app-title-font-family: "Source Han Sans SC", "Source Han Sans CN", "Source Han Sans", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
 }
 [data-font-family="songti"]{
-    --app-font-family: "SimSun", "Songti SC", "STSong", "Noto Serif CJK SC", serif;
-    --app-title-font-family: "SimSun", "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+    --app-font-family: "SimSun", "Songti SC", "STSong", "Noto Serif CJK SC", "Noto Serif SC", "AR PL UMing CN", serif;
+    --app-title-font-family: "SimSun", "Songti SC", "STSong", "Noto Serif CJK SC", "Noto Serif SC", "AR PL UMing CN", serif;
 }
 [data-font-family="kaiti"]{
-    --app-font-family: "KaiTi", "Kaiti SC", "STKaiti", "Noto Serif CJK SC", serif;
-    --app-title-font-family: "KaiTi", "Kaiti SC", "STKaiti", "Noto Serif CJK SC", serif;
+    --app-font-family: "KaiTi", "Kaiti SC", "STKaiti", "AR PL UKai CN", "Noto Serif CJK SC", serif;
+    --app-title-font-family: "KaiTi", "Kaiti SC", "STKaiti", "AR PL UKai CN", "Noto Serif CJK SC", serif;
 }
 
 /*全局采用height包含padding的模式(但不包括margin)，以兼容bootstrap*/
@@ -243,21 +243,28 @@ body.file-mode #last-note-board{
 #last-note-title-btn{
     margin-right: 10px;
 }
-/* 笔记模式页签栏：与文件模式的浅灰工具条保持一致 */
-#note-nav-tabs{
+/* ===== 顶部页签栏（笔记模式与文件模式共用） ===== */
+#note-nav-tabs, #file-nav-tabs{
     padding: 5px 6px 4px 2px;
     background: #f5f6f8;
     border-bottom: 1px solid #dcdfe6;
     border-radius: 6px 6px 0 0;
 }
+/* 名字块公共外观：当前笔记 / 文件标签。
+   固定 30px 整数高度：文件标签里的关闭按钮是 vertical-align:middle 的 inline-block，
+   会把行盒撑到 30.63px，不固定的话标签和右侧图标按钮高度对不上 */
+#last-note-title-btn > .top-nav,
+.file-tab .top-nav{
+    height: 30px;
+    font-size: 13px;
+    line-height: 20px;
+    border-radius: 7px;
+}
 /* 当前笔记名：白色胶囊，替代原来贴着内容边框的页签 */
 #last-note-title-btn > .top-nav{
-    padding: 5px 11px 4px !important;
-    font-size: 13px;
+    padding: 4px 11px !important;
     font-weight: 600;
-    line-height: 20px;
     border: 1px solid #d9dee7 !important;
-    border-radius: 7px;
     background: #fff;
     color: #1f2d3d;
     box-shadow: 0 1px 3px rgba(0,0,0,.08);
@@ -297,11 +304,10 @@ body.file-mode #last-note-board{
     color: #c0c4cc;
     pointer-events: none;
 }
-/* markdown 模式切换图标：方框 M 徽标。
-   对齐与尺寸向 glyphicon 按钮看齐（下移 1px、内边距 6px 使按钮宽 30px） */
-#md-mode-btn, #file-md-mode-btn{
-    position: relative;
-    top: 1px;
+/* markdown 模式切换图标：方框 M 徽标（笔记/文件模式共用）。
+   16px 图标 + 左右各 6px，按钮宽度与 12px glyphicon 按钮一致 */
+#note-nav-tabs #md-mode-btn,
+#file-nav-tabs #file-md-mode-btn{
     padding-left: 6px !important;
     padding-right: 6px !important;
 }
@@ -310,6 +316,8 @@ body.file-mode #last-note-board{
     width: 16px;
     height: 16px;
     vertical-align: middle;
+    position: relative;
+    top: -1px; /* 行盒基线让图标偏下约 1px，上移后视觉居中 */
     fill: none;
     stroke: currentColor;
     stroke-width: 1.5;
@@ -338,13 +346,7 @@ body.file-mode #last-note-board{
 }
 
 /* ===== 本地文件编辑模式（文件tab） ===== */
-/* 页签栏：浅灰工具条，上下留白，避免标签像悬在下方内容边框上 */
-#file-nav-tabs{
-    padding: 5px 6px 2px 2px;
-    background: #f5f6f8;
-    border-bottom: 1px solid #dcdfe6;
-    border-radius: 6px 6px 0 0;
-}
+/* 页签栏容器与名字块公共样式见上方 “顶部页签栏（笔记模式与文件模式共用）” */
 /* 轻量胶囊式文件标签：未激活透明，激活项白底描边并带蓝色圆点 */
 .file-tab{
     margin-right: 4px;
@@ -352,13 +354,10 @@ body.file-mode #last-note-board{
 .file-tab .top-nav{
     padding: 4px 7px 4px 11px !important;
     margin-right: 0;
-    font-size: 13px;
     font-weight: 500;
-    line-height: 20px;
     color: #5f6368;
     background: transparent;
     border: 1px solid transparent !important;
-    border-radius: 7px;
     box-shadow: none;
     transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease;
 }
@@ -430,14 +429,11 @@ body.file-mode #last-note-board{
     background: #fdecec;
 }
 
-/* 打开文件按钮：folder-open 图标视觉偏大，缩小一号与其他图标按钮保持一致 */
-#open-file-btn, #file-open-btn{
-    padding: 6px 8px !important;
-    font-size: 12px !important;
-}
-
-/* 笔记模式导航栏图标按钮与打开文件按钮大小一致（不含带文字的当前笔记按钮） */
-#note-nav-tabs .edit-panel-btn{
+/* 两种模式的导航栏图标按钮（含打开文件按钮）统一尺寸：
+   高度与同排名字块一致，font-size 12px 让 folder-open 等图标与其他图标视觉大小协调 */
+#note-nav-tabs .edit-panel-btn,
+#file-nav-tabs .edit-panel-btn{
+    height: 30px;
     padding: 6px 8px !important;
     font-size: 12px !important;
 }
@@ -1089,6 +1085,9 @@ legend {
     margin-top: 4px;
     color: #909399;
     font-size: 12px;
+}
+#ui-config-modal .ui-cfg-hint-warn{
+    color: #e6a23c;
 }
 #ui-config-modal .ui-cfg-size-group{
     display: inline-block;

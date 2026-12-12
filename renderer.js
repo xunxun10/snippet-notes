@@ -36,6 +36,14 @@ let g_diff_config = {};
 let g_ui_config = { font_family:'system', font_size:'normal' };
 const UI_FONT_FAMILIES = ['system', 'yahei', 'pingfang', 'sourcehan', 'songti', 'kaiti'];
 const UI_FONT_SIZES = ['small', 'normal', 'large', 'xlarge'];
+// 各字体选项用于检测的候选字体名：任一存在即视为可用（覆盖不同系统的常见别名）
+const UI_FONT_FAMILY_CANDIDATES = {
+    yahei: ['Microsoft YaHei', 'Microsoft YaHei UI'],
+    pingfang: ['PingFang SC', 'PingFang TC', 'PingFang HK'],
+    sourcehan: ['Source Han Sans SC', 'Source Han Sans CN', 'Source Han Sans', 'Noto Sans CJK SC', 'Noto Sans SC'],
+    songti: ['SimSun', 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'Noto Serif SC', 'AR PL UMing CN'],
+    kaiti: ['KaiTi', 'Kaiti SC', 'STKaiti', 'AR PL UKai CN'],
+};
 
 // ===== 拖入/粘贴图片持久化 =====
 // Crepe 默认把图片转成 blob:file:/// 临时链接（仅当前窗口有效，保存即失效）。
@@ -1844,6 +1852,17 @@ function SwitchMdEditor(){
         HideMdEditor();
         RestoreTextPos(pos);
     }else{
+        // 笔记模式：首行不是 # 开头的标题行时，先弹框确认再切换
+        if(!file_data.mode){
+            let first_line = ($("#last-note").val() || "").split('\n')[0];
+            if(!first_line.startsWith('#')){
+                MyModal.Confirm("当前笔记首行不是以 # 开头的标题行，转换可能会导致格式错乱，是否仍要切换到 markdown 编辑器 ？", function(){
+                    $("#my-confirm").modal('hide');
+                    ShowMdEditor(CaptureTextPos());
+                }, null, null, "提示", 600, 100);
+                return;
+            }
+        }
         // 切换前捕获文本编辑器位置，切到md模式后恢复到对应位置
         ShowMdEditor(CaptureTextPos());
     }
@@ -1933,6 +1952,67 @@ function NormalizeUiConfig(cfg){
     return out;
 }
 
+// 检测某个字体选项在当前主机是否可用：候选名任一存在即可（system 始终可用）
+function IsUiFontAvailable(font_family){
+    let names = UI_FONT_FAMILY_CANDIDATES[font_family];
+    if(!names || !names.length){ return true; }
+    if(!document.fonts || typeof document.fonts.check !== 'function'){ return true; }
+    for(let i = 0; i < names.length; i++){
+        try{
+            if(document.fonts.check('16px "' + names[i] + '"')){ return true; }
+        }catch(e){ /* ignore */ }
+    }
+    return false;
+}
+
+// 读取/设置字体下拉框。注意：当前选中项可能因“未安装”而 disabled，
+// 此时 jQuery .val() 会返回 null，需直接按 selectedIndex 读取。
+function GetUiFontSelectValue(){
+    let el = document.getElementById('ui-cfg-font-family');
+    if(!el){ return 'system'; }
+    let opt = el.options[el.selectedIndex];
+    return (opt && opt.value) || 'system';
+}
+function SetUiFontSelectValue(value){
+    let el = document.getElementById('ui-cfg-font-family');
+    if(!el){ return; }
+    for(let i = 0; i < el.options.length; i++){
+        if(el.options[i].value === value){
+            el.selectedIndex = i;
+            return;
+        }
+    }
+    el.selectedIndex = 0;
+}
+
+// 刷新字体下拉框：未安装的字体置灰并标注，当前选中项不可用时提示回退
+function RefreshUiFontAvailability(){
+    let current = g_ui_config.font_family || 'system';
+    $("#ui-cfg-font-family option").each(function(){
+        let $opt = $(this);
+        if($opt.attr('data-label') === undefined){ $opt.attr('data-label', $opt.text()); }
+        let label = $opt.attr('data-label');
+        let id = $opt.val();
+        let available = (id === 'system') || IsUiFontAvailable(id);
+        $opt.prop('disabled', !available);
+        $opt.text(available ? label : label + '（未安装）');
+        $opt.attr('title', available ? '' : '当前系统未检测到该字体，实际显示会回退到可用字体');
+    });
+    if(GetUiFontSelectValue() !== current){
+        SetUiFontSelectValue(current);
+    }
+    UpdateUiFontHint();
+}
+
+// 下拉框下方的提示语：当前字体不可用时改为回退提示
+function UpdateUiFontHint(){
+    let id = GetUiFontSelectValue();
+    let available = (id === 'system') || IsUiFontAvailable(id);
+    $("#ui-cfg-font-hint")
+        .toggleClass('ui-cfg-hint-warn', !available)
+        .text(available ? '字体未安装时会自动回退到系统可用字体' : '当前选择的字体未安装，实际显示会回退到可用字体');
+}
+
 // 应用字体设置：通过 html 的 data 属性切换 CSS 变量
 function ApplyUiConfig(){
     document.documentElement.setAttribute('data-font-family', g_ui_config.font_family);
@@ -1958,32 +2038,50 @@ function ApplyUiConfig(){
 
 // 打开字体设置弹框，回显当前配置
 function ShowUiConfigModal(){
-    $("#ui-cfg-font-family").val(g_ui_config.font_family);
+    // 每次打开时重新检测，字体可能在程序运行期间安装
+    RefreshUiFontAvailability();
+    SetUiFontSelectValue(g_ui_config.font_family);
     $("input[name='ui-cfg-font-size']").prop('checked', false);
     $("input[name='ui-cfg-font-size'][value='" + g_ui_config.font_size + "']").prop('checked', true);
     UpdateUiConfigPreview();
+    UpdateUiFontHint();
     $("#ui-config-modal").modal('show');
 }
 
 // 弹框内预览：在预览容器上覆盖字体/字号属性，不影响主界面
 function UpdateUiConfigPreview(){
-    let family = $("#ui-cfg-font-family").val() || 'system';
+    let family = GetUiFontSelectValue();
     let size = $("input[name='ui-cfg-font-size']:checked").val() || 'normal';
     $("#ui-cfg-preview").attr('data-font-family', family).attr('data-font-size', size);
+    UpdateUiConfigPreviewSummary(size);
+}
+
+// 预览摘要：显示当前档位下各区域的字号（直接读预览容器的 CSS 变量，避免和样式表里的数值重复维护）
+function UpdateUiConfigPreviewSummary(size){
+    let el = document.getElementById('ui-cfg-preview');
+    let label = document.getElementById('ui-cfg-preview-summary');
+    if(!el || !label){ return; }
+    let names = { small:'小', normal:'标准', large:'大', xlarge:'极大' };
+    let cs = window.getComputedStyle(el);
+    let content = (cs.getPropertyValue('--content-font-size') || '').trim();
+    let sidebar = (cs.getPropertyValue('--sidebar-font-size') || '').trim();
+    let name = names[size] || names.normal;
+    label.textContent = '预览 · ' + name + '（正文 ' + content + ' / 目录、文件树、行号 ' + sidebar + '）';
 }
 
 // 恢复默认（先改表单和预览，点保存后才真正生效）
 function ResetUiConfigForm(){
-    $("#ui-cfg-font-family").val('system');
+    SetUiFontSelectValue('system');
     $("input[name='ui-cfg-font-size']").prop('checked', false);
     $("input[name='ui-cfg-font-size'][value='normal']").prop('checked', true);
     UpdateUiConfigPreview();
+    UpdateUiFontHint();
 }
 
 // 保存字体设置并立即应用
 function SaveUiConfig(){
     let cfg = NormalizeUiConfig({
-        font_family: $("#ui-cfg-font-family").val(),
+        font_family: GetUiFontSelectValue(),
         font_size: $("input[name='ui-cfg-font-size']:checked").val(),
     });
     g_ui_config.font_family = cfg.font_family;
@@ -2205,8 +2303,8 @@ function SwitchToFile(index){
     $("#last-note").trigger('scroll');
     TriggerNoteInput();
     RenderFileTabs();
-    // 窗口标题以当前文件名开头，便于区分多个进程窗口
-    CallSys('set-window-title', f.name + " - Snippet Notes");
+    // 窗口标题以当前文件名开头，便于区分多个进程窗口；末尾 MD 标明当前处于本地 md 编辑模式
+    CallSys('set-window-title', f.name + " - Snippet Notes MD");
     Info("已切换到《" + f.name + "》");
     // 查找框打开时切换到新文件后重新计算匹配
     if(window.FindBox){ FindBox.refresh(); }
@@ -2431,6 +2529,8 @@ $(function(){
     InitTocResizer()
     // 初始化文件树宽度拖拽
     InitTreeResizer()
+    // 初始化字体可用性检测（未安装的字体在设置弹框中置灰）
+    RefreshUiFontAvailability()
 
     // #search-param-content的checkbox选中时设置toggle背景色
     $("#search-param-content input[type='checkbox']").change(function(){
@@ -2458,6 +2558,7 @@ $(function(){
     // 字体设置弹框：下拉/单选变化时实时刷新预览
     $("#ui-cfg-font-family").change(function(){
         UpdateUiConfigPreview();
+        UpdateUiFontHint();
     });
     $("input[name='ui-cfg-font-size']").change(function(){
         UpdateUiConfigPreview();

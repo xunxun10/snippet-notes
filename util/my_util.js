@@ -566,17 +566,25 @@ var MyModal = class {
             // 未指定高度时按内容自适应
             content.css({'height': '', 'min-height': '100px'});
         }
-        setTimeout(() => {
-            // 渲染需要时间，modal_dialog.height()需要延迟计算
-            // 弹框整体最大高度限制，超出部分由内容区域滚动
+        // 弹框整体最大高度限制，超出部分由内容区域滚动
+        var apply_size = () => {
             var max_h = win_height - 100;
             var header_h = $this.find('.modal-header').outerHeight() || 0;
             var footer_h = $this.find('.modal-footer').outerHeight() || 0;
-            content.css('max-height', Math.max(100, max_h - header_h - footer_h) + 'px');
+            var avail_h = Math.max(100, max_h - header_h - footer_h);
+            content.css('max-height', avail_h + 'px');
+            // 传入的高度只是期望值：内容差几像素放不下时，改为按内容自适应（仍受 max-height 限制），
+            // 避免小内容弹框（如查找替换）多出一条无意义的滚动条
+            if(content[0] && content[0].scrollHeight > content[0].clientHeight + 1){
+                content.css('height', 'auto');
+            }
             modal_dialog.css({'max-height': max_h + 'px', 'max-width': win_width - 100 + 'px'});
             var m_top = ( win_height - modal_dialog.height() ) * 2 / 5;
             modal_dialog.css('margin', m_top + 'px auto');
-        }, 200);
+        };
+        // 立即执行一次，避免高度不足时滚动条先闪现；渲染完成后再校正一次（modal_dialog.height 需要延迟计算）
+        apply_size();
+        setTimeout(apply_size, 200);
     }
 
     /**
