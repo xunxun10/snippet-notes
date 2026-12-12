@@ -31,6 +31,12 @@ SyncMdCfgGlobal();
 // onlyChanges: 是否只显示变更行（默认false，即显示全部内容）
 let g_diff_config = {};
 
+// 界面字体设置（持久化到 sys.conf，键名 ui_config）
+// font_family: 字体白名单 id；font_size: 字号档位 small|normal|large|xlarge
+let g_ui_config = { font_family:'system', font_size:'normal' };
+const UI_FONT_FAMILIES = ['system', 'yahei', 'pingfang', 'sourcehan', 'songti', 'kaiti'];
+const UI_FONT_SIZES = ['small', 'normal', 'large', 'xlarge'];
+
 // ===== 拖入/粘贴图片持久化 =====
 // Crepe 默认把图片转成 blob:file:/// 临时链接（仅当前窗口有效，保存即失效）。
 // 这里在 markdown 输出时把 blob 链接"现实化"为持久链接（base64 或本地相对路径），
@@ -367,6 +373,17 @@ if(typeof window.electronAPI != 'undefined'){
                 // 顶部菜单 Settings > MD 配置 触发
                 ShowMdConfigModal();
             },
+            "ui-config-value":function(v){
+                // 后台返回字体设置：非法值回退默认，避免样式属性出现未知值
+                let cfg = NormalizeUiConfig(v);
+                g_ui_config.font_family = cfg.font_family;
+                g_ui_config.font_size = cfg.font_size;
+                ApplyUiConfig();
+            },
+            "ui-config-open":function(v){
+                // 顶部菜单 Settings > 字体设置 触发
+                ShowUiConfigModal();
+            },
             "diff-config-value":function(v){
                 // 后台返回diff面板设置，合并到内存（之后打开的对比窗口生效）
                 if(v && typeof v == 'object'){
@@ -615,6 +632,13 @@ const UpdateLastNoteGutter = (function(){
         var ta = document.getElementById('last-note');
         if (!gutter || !ta) return;
 
+        // 行号列宽度随行号字号缩放（字体设置可改变侧栏字号）
+        var CalcGutterWidth = function(digits){
+            var gs = window.getComputedStyle(gutter);
+            var font_size = parseFloat(gs.fontSize) || 12;
+            return Math.min(140, Math.max(20, Math.round(digits * font_size * 0.667 + 8))) + 'px';
+        };
+
         // 行号起始值：文件模式从1开始，笔记模式保持从0开始
         var lineNoBase = file_data.mode ? 1 : 0;
 
@@ -624,8 +648,7 @@ const UpdateLastNoteGutter = (function(){
         // 0a. 预先估算 gutter 宽度并设置，稳定 flex 布局后再测量 clientWidth
         //     估算值偏保守（按逻辑行数算位数），精确值在步骤 9 修正
         var estDigits = String(Math.max(0, lines.length - 1)).length;
-        var gutterW = Math.min(140, Math.max(20, estDigits * 8 + 8)) + 'px';
-        gutter.style.width = gutterW;
+        gutter.style.width = CalcGutterWidth(estDigits);
 
         var style = window.getComputedStyle(ta);
 
@@ -814,8 +837,7 @@ const UpdateLastNoteGutter = (function(){
         // 9. 自动调整 gutter 宽度（依据最大行号位数）
         try {
             var digits = String(Math.max(0, totalVisual - 1)).length;
-            var gutterW = Math.min(140, Math.max(20, digits * 8 + 8)) + 'px';
-            gutter.style.width = gutterW;
+            gutter.style.width = CalcGutterWidth(digits);
         } catch(e) { /* ignore */ }
     };
 })();
@@ -1074,6 +1096,10 @@ function MdStripInlineBody(s){
     // 强调、行内代码、删除线、表格竖线
     return s.replace(/[*_`~|]/g, "");
 }
+// 表格单元格可见文字：去掉 md 标记，并把空单元格的 <br /> 占位视为空
+function MdCellVisible(s){
+    return MdStripInlineBody(String(s || "").replace(/<br\s*\/?>/gi, "")).trim();
+}
 function MdStripInline(s){
     s = String(s || "");
     return MdStripInlineBody(s.substring(MdBlockPrefixLen(s)));
@@ -1097,9 +1123,66 @@ function MdRawCol(line, visibleCol){
     }
     return line.length;
 }
-// 用隐藏 div 估算 textarea 内某个字符位置的纵向像素（相对内容顶部，含 padding）
-function TextareaCaretTop(ta, idx){
-    if(!ta){ return 0; }
+// 解析 md 表格行（要求有外侧竖线），返回每个单元格内容在行内的起止位置（去掉两端空白）
+function ParseTableRow(line){
+    const s = String(line || "");
+    if(!/^\s*\|/.test(s)){ return null; }
+    const pipes = [];
+    for(let i = 0; i < s.length; i++){
+        if(s[i] === "|" && s[i - 1] !== "\\"){ pipes.push(i); }
+    }
+    if(pipes.length < 2){ return null; }
+    const cells = [];
+    for(let k = 0; k < pipes.length - 1; k++){
+        let a = pipes[k] + 1;
+        let b = pipes[k + 1];
+        while(a < b && /\s/.test(s[a])){ a++; }
+        while(b > a && /\s/.test(s[b - 1])){ b--; }
+        cells.push({ start: a, end: b, text: s.substring(a, b) });
+    }
+    return cells;
+}
+// 在源码中查找表格块；优先匹配表头文字，多个候选时取离预估行最近的
+function FindSourceTable(val, tableKey, estLine){
+    const lines = val.split("\n");
+    const starts = [];
+    let offset = 0;
+    for(const line of lines){
+        starts.push(offset);
+        offset += line.length + 1;
+    }
+    const groups = [];
+    for(let i = 0; i < lines.length; i++){
+        if(/^\s*\|/.test(lines[i])){
+            let j = i;
+            while(j + 1 < lines.length && /^\s*\|/.test(lines[j + 1])){ j++; }
+            groups.push({ groupStart: i, groupEnd: j });
+            i = j;
+        }
+    }
+    if(!groups.length){ return null; }
+    const key = MdPosNormalize(tableKey || "");
+    let list = groups;
+    if(key){
+        const matched = groups.filter(function(g){
+            const cells = ParseTableRow(lines[g.groupStart]) || [];
+            return MdPosNormalize(cells.map(function(c){ return MdCellVisible(c.text); }).join("")).indexOf(key) >= 0;
+        });
+        if(matched.length){ list = matched; }
+    }
+    let best = list[0];
+    if(estLine != null){
+        let bestDist = Infinity;
+        for(const g of list){
+            const dist = Math.abs(g.groupStart - estLine);
+            if(dist < bestDist){ bestDist = dist; best = g; }
+        }
+    }
+    return { groupStart: best.groupStart, groupEnd: best.groupEnd, lines: lines, starts: starts };
+}
+// 用隐藏 div 估算 textarea 内某个字符位置的像素坐标（相对内容顶部，含 padding）
+function TextareaCaretPoint(ta, idx){
+    if(!ta){ return { top: 0, left: 0 }; }
     const cs = window.getComputedStyle(ta);
     const div = document.createElement("div");
     div.style.cssText = [
@@ -1117,9 +1200,12 @@ function TextareaCaretTop(ta, idx){
     mark.textContent = "\u200b";
     div.appendChild(mark);
     document.body.appendChild(div);
-    const top = mark.offsetTop;
+    const point = { top: mark.offsetTop, left: mark.offsetLeft };
     document.body.removeChild(div);
-    return top;
+    return point;
+}
+function TextareaCaretTop(ta, idx){
+    return TextareaCaretPoint(ta, idx).top;
 }
 // 在源码中查找与锚点文字对应的行；优先在预估行附近查找，降低重复段落误匹配
 function FindSourceLine(val, anchor, estChar, estLine){
@@ -1157,7 +1243,7 @@ function FindSourceLine(val, anchor, estChar, estLine){
 
 // 捕获文本编辑器当前位置：光标在可视区内时精确到行内字符，否则以可视区行锚点为准
 function CaptureTextPos(){
-    const pos = { anchor: "", col: 0, ratio: 0, yFrac: 0.5, lineIndex: null };
+    const pos = { anchor: "", col: 0, ratio: 0, yFrac: 0.5, lineIndex: null, fromText: true };
     const ta = document.getElementById("last-note");
     if(!ta){ return pos; }
     const val = ta.value || "";
@@ -1190,6 +1276,35 @@ function CaptureTextPos(){
         pos.anchor = MdStripInline(line).trim().substring(0, 60);
         pos.col = idx >= 0 ? MdVisibleCol(line, idx - lineStart) : 0;
         pos.lineIndex = val.substring(0, lineStart).split("\n").length - 1;
+        // 光标在表格行内：记录单元格与行信息，切到 md 时按表格结构定位
+        if(idx >= 0 && /^\s*\|/.test(line)){
+            const cells = ParseTableRow(line);
+            if(cells && cells.length){
+                const visibleCells = cells.map(function(c){ return MdCellVisible(c.text); });
+                const isSeparator = cells.every(function(c){ return /^\s*:?-+:?\s*$/.test(c.text); });
+                if(!isSeparator){
+                    const rawCol = idx - lineStart;
+                    let ci = cells.length - 1;
+                    for(let k = 0; k < cells.length; k++){
+                        if(rawCol <= cells[k].end){ ci = k; break; }
+                    }
+                    const cell = cells[ci];
+                    const cellRaw = Math.max(0, Math.min(rawCol, cell.end) - cell.start);
+                    const allLines = val.split("\n");
+                    let gs = pos.lineIndex;
+                    while(gs > 0 && /^\s*\|/.test(allLines[gs - 1])){ gs--; }
+                    const headerCells = ParseTableRow(allLines[gs]) || [];
+                    pos.table = {
+                        cellText: MdCellVisible(cell.text),
+                        col: MdVisibleCol(cell.text, cellRaw),
+                        cellIndex: ci,
+                        rowIndex: pos.lineIndex > gs ? pos.lineIndex - gs - 1 : 0,
+                        rowKey: MdPosNormalize(visibleCells.join("")).substring(0, 40),
+                        tableKey: MdPosNormalize(headerCells.map(function(c){ return MdCellVisible(c.text); }).join("")).substring(0, 20),
+                    };
+                }
+            }
+        }
     }
     return pos;
 }
@@ -1266,6 +1381,33 @@ function CaptureMdPos(){
                     pos.col = Math.max(0, target - start);
                 }
             }
+            // 光标在表格单元格内：记录单元格/行信息，切回文本时按表格结构定位
+            let dCell = d;
+            while(dCell > 0){
+                const name = $pos.node(dCell).type.name;
+                if(name === "table_cell" || name === "table_header"){ break; }
+                dCell--;
+            }
+            if(dCell > 1){
+                const cellNode = $pos.node(dCell);
+                const rowNode = $pos.node(dCell - 1);
+                const tableNode = $pos.node(dCell - 2);
+                if(rowNode && (rowNode.type.name === "table_row" || rowNode.type.name === "table_header_row")){
+                    const cellIndex = $pos.index(dCell - 1);
+                    const rowIndex = $pos.index(dCell - 2);
+                    const rowCells = [];
+                    rowNode.forEach(function(c){ rowCells.push(c.textContent.trim()); });
+                    const firstRow = tableNode && tableNode.firstChild ? tableNode.firstChild.textContent : "";
+                    pos.table = {
+                        cellText: cellNode.textContent.trim(),
+                        col: pos.col,
+                        cellIndex: cellIndex,
+                        rowIndex: rowIndex,
+                        rowKey: MdPosNormalize(rowCells.join("")).substring(0, 40),
+                        tableKey: MdPosNormalize(firstRow).substring(0, 20),
+                    };
+                }
+            }
         }
     }
     // 供失败时按比例兜底
@@ -1283,7 +1425,41 @@ function RestoreTextPos(pos){
     const val = ta.value || "";
     const est = pos.ratio > 0 ? Math.round(pos.ratio * val.length) : null;
     let target = null;
-    if(pos.anchor){
+    // 表格内光标：按源码表格的行/单元格结构定位，避免整行文字匹配把光标放到别的单元格
+    if(pos.table){
+        const table = FindSourceTable(val, pos.table.tableKey, pos.lineIndex);
+        if(table){
+            const lines = table.lines;
+            let rowLine = table.groupStart + (pos.table.rowIndex > 0 ? pos.table.rowIndex + 1 : 0);
+            if(rowLine > table.groupEnd){ rowLine = table.groupEnd; }
+            let cells = ParseTableRow(lines[rowLine]);
+            const rowKey = MdPosNormalize(pos.table.rowKey || "");
+            if(rowKey){
+                const currentKey = cells ? MdPosNormalize(cells.map(function(c){ return MdCellVisible(c.text); }).join("")) : "";
+                if(currentKey.indexOf(rowKey) < 0){
+                    for(let li = table.groupStart; li <= table.groupEnd; li++){
+                        if(li === table.groupStart + 1){ continue; } // 表头分隔行
+                        const rc = ParseTableRow(lines[li]);
+                        if(!rc){ continue; }
+                        const rk = MdPosNormalize(rc.map(function(c){ return MdCellVisible(c.text); }).join(""));
+                        if(rk.indexOf(rowKey) >= 0){ rowLine = li; cells = rc; break; }
+                    }
+                }
+            }
+            if(cells && cells.length){
+                const cellKey = MdPosNormalize(pos.table.cellText || "");
+                let cell = cells[pos.table.cellIndex];
+                if(cellKey && (!cell || MdPosNormalize(MdCellVisible(cell.text)).indexOf(cellKey) < 0)){
+                    cell = cells.find(function(c){ return MdPosNormalize(MdCellVisible(c.text)).indexOf(cellKey) >= 0; }) || cell;
+                }
+                if(cell){
+                    const rawCol = MdRawCol(cell.text, pos.table.col || 0);
+                    target = { idx: Math.min(val.length, table.starts[rowLine] + cell.start + rawCol) };
+                }
+            }
+        }
+    }
+    if(!target && pos.anchor){
         const found = FindSourceLine(val, pos.anchor, est, pos.lineIndex);
         if(found){
             const rawCol = MdRawCol(found.line, pos.col || 0);
@@ -1311,6 +1487,7 @@ function RestoreTextPos(pos){
         const yFrac = (pos.yFrac == null) ? 0.5 : pos.yFrac;
         const maxTop = Math.max(0, ta.scrollHeight - ta.clientHeight);
         ta.scrollTop = Math.max(0, Math.min(caretTop - yFrac * ta.clientHeight, maxTop));
+        FlashTextCaret(ta, target.idx);
     }else if(pos.ratio > 0 && ta.scrollHeight > ta.clientHeight){
         ta.scrollTop = Math.round(pos.ratio * (ta.scrollHeight - ta.clientHeight));
     }
@@ -1353,6 +1530,117 @@ function PickNearestBlock(view, blocks, root, pos){
     }
     return best || blocks[0];
 }
+// 切换到 md 模式后短暂高亮光标所在行：md 编辑器里没有系统鼠标光标，用作位置提示
+// 用浮层实现，避免 ProseMirror 重建 DOM 时把直接加在节点上的标记冲掉
+let md_caret_flash_nodes = [];
+let md_caret_flash_timer = null;
+function ClearMdCaretFlash(){
+    if(md_caret_flash_timer){
+        clearTimeout(md_caret_flash_timer);
+        md_caret_flash_timer = null;
+    }
+    for(const n of md_caret_flash_nodes){ n.remove(); }
+    md_caret_flash_nodes = [];
+}
+function FlashMdCaret(view, root){
+    ClearMdCaretFlash();
+    if(!view || !root){ return; }
+    let coords = null;
+    try{ coords = view.coordsAtPos(view.state.selection.from); }catch(e){ coords = null; }
+    if(!coords){ return; }
+    const lineH = Math.max(14, coords.bottom - coords.top);
+    // 找光标所在块，横向范围按块宽度取；找不到时只画光标竖线
+    const pm = root.querySelector(".ProseMirror");
+    let blockEl = null;
+    try{
+        const at = view.domAtPos(view.state.selection.from);
+        const node = at && at.node;
+        blockEl = node ? (node.nodeType === 3 ? node.parentElement : node) : null;
+    }catch(e){ blockEl = null; }
+    while(blockEl && blockEl !== pm){
+        const tag = blockEl.tagName ? blockEl.tagName.toUpperCase() : "";
+        if(/^(P|H[1-6]|LI|TD|TH|PRE)$/.test(tag)){ break; }
+        blockEl = blockEl.parentElement;
+    }
+    if(blockEl === pm){ blockEl = null; }
+    let left = coords.left, width = 0;
+    if(blockEl){
+        const br = blockEl.getBoundingClientRect();
+        left = br.left;
+        width = br.width;
+    }
+    const hint = document.createElement("div");
+    hint.className = "caret-flash-hint";
+    hint.style.cssText = "left:" + left + "px;top:" + coords.top + "px;width:" + width + "px;height:" + lineH + "px;";
+    const bar = document.createElement("div");
+    bar.className = "caret-flash-bar";
+    bar.style.cssText = "left:" + coords.left + "px;top:" + coords.top + "px;height:" + lineH + "px;";
+    document.body.appendChild(hint);
+    document.body.appendChild(bar);
+    md_caret_flash_nodes = [hint, bar];
+    md_caret_flash_timer = setTimeout(ClearMdCaretFlash, 1600);
+}
+// 切回文本模式后同样短暂高亮光标所在行（textarea 行高亮 + 光标竖线）
+function FlashTextCaret(ta, idx){
+    ClearMdCaretFlash();
+    if(!ta){ return; }
+    const point = TextareaCaretPoint(ta, idx);
+    const cs = window.getComputedStyle(ta);
+    const rect = ta.getBoundingClientRect();
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const padR = parseFloat(cs.paddingRight) || 0;
+    let lineH = parseFloat(cs.lineHeight);
+    if(!lineH || isNaN(lineH)){ lineH = 18; }
+    const top = rect.top + ta.clientTop + point.top - ta.scrollTop;
+    const caretX = rect.left + ta.clientLeft + point.left;
+    const left = rect.left + ta.clientLeft + padL;
+    const width = Math.max(0, ta.clientWidth - padL - padR);
+    if(top + lineH < rect.top || top > rect.bottom){ return; }
+    const hint = document.createElement("div");
+    hint.className = "caret-flash-hint";
+    hint.style.cssText = "left:" + left + "px;top:" + top + "px;width:" + width + "px;height:" + lineH + "px;";
+    const bar = document.createElement("div");
+    bar.className = "caret-flash-bar";
+    bar.style.cssText = "left:" + caretX + "px;top:" + top + "px;height:" + lineH + "px;";
+    document.body.appendChild(hint);
+    document.body.appendChild(bar);
+    md_caret_flash_nodes = [hint, bar];
+    md_caret_flash_timer = setTimeout(ClearMdCaretFlash, 1600);
+}
+// 文本模式表格行 → md 表格：找到对应单元格内的文本块，供恢复光标使用
+function FindMdTableBlocks(view, pos){
+    const info = pos.table || {};
+    const cellKey = MdPosNormalize(info.cellText || "");
+    const rowKey = MdPosNormalize(info.rowKey || "");
+    const rowIndexMatched = [], rowTextMatched = [], allIndexMatched = [], allTextMatched = [];
+    view.state.doc.descendants(function(rowNode, rowPos){
+        if(rowNode.type.name !== "table_row" && rowNode.type.name !== "table_header_row"){ return; }
+        const rowNorm = MdPosNormalize(rowNode.textContent);
+        const isRowMatch = !rowKey || rowNorm.indexOf(rowKey) >= 0;
+        let cellIdx = 0;
+        rowNode.forEach(function(cell, cellOffset){
+            if(cell.type.name !== "table_cell" && cell.type.name !== "table_header"){ return; }
+            const curIdx = cellIdx++;
+            const cellNorm = MdPosNormalize(cell.textContent);
+            if(cellKey && cellNorm.indexOf(cellKey) < 0){ return; }
+            const indexOk = info.cellIndex == null || curIdx === info.cellIndex;
+            cell.forEach(function(child, childOffset){
+                if(!child.isTextblock){ return; }
+                const block = { node: child, pos: rowPos + 1 + cellOffset + 1 + childOffset };
+                allTextMatched.push(block);
+                if(indexOk){ allIndexMatched.push(block); }
+                if(isRowMatch){
+                    rowTextMatched.push(block);
+                    if(indexOk){ rowIndexMatched.push(block); }
+                }
+            });
+        });
+    });
+    if(rowIndexMatched.length){ return rowIndexMatched; }
+    if(rowTextMatched.length){ return rowTextMatched; }
+    if(allIndexMatched.length){ return allIndexMatched; }
+    return allTextMatched;
+}
 // 切到md模式后，恢复到文本编辑器对应位置（同一行内字符 + 相同纵向相对位置）
 function RestoreMdPos(pos){
     const root = document.getElementById("md-editor");
@@ -1363,7 +1651,21 @@ function RestoreMdPos(pos){
     if(!view || !view.state || !pm){ return; }
     const key = MdPosNormalize(pos.anchor || "").substring(0, 12);
     let placed = false;
-    if(key.length >= 2){
+    // 表格内光标：优先按单元格定位，避免整行文字匹配落到别的单元格
+    if(pos.table){
+        const blocks = FindMdTableBlocks(view, pos);
+        const block = PickNearestBlock(view, blocks, root, pos);
+        if(block){
+            const target = TextPosInBlock(block, pos.table.col || 0);
+            try{
+                const Sel = view.state.selection.constructor;
+                view.dispatch(view.state.tr.setSelection(Sel.near(view.state.doc.resolve(target))));
+                view.focus();
+                placed = true;
+            }catch(e){ placed = false; }
+        }
+    }
+    if(!placed && key.length >= 2){
         const blocks = [];
         view.state.doc.descendants((node, nodePos)=>{
             if(node.isTextblock && node.textContent && MdPosNormalize(node.textContent).indexOf(key) >= 0){
@@ -1411,6 +1713,7 @@ function RestoreMdPos(pos){
             const maxTop = Math.max(0, root.scrollHeight - root.clientHeight);
             root.scrollTop = Math.max(0, Math.min(caretTop - yFrac * root.clientHeight, maxTop));
         }catch(e){}
+        if(pos.fromText){ FlashMdCaret(view, root); }
         return;
     }
     if(pos.ratio > 0 && root.scrollHeight > root.clientHeight){
@@ -1422,6 +1725,8 @@ function RestoreMdPos(pos){
 // restore：位置恢复参数。传CaptureTextPos()结果表示切到md后恢复到文本对应位置；
 // 传'self'表示重建场景（窗口调整等）自动保持当前md编辑器位置；不传则不恢复（内容已变化）
 function ShowMdEditor(restore){
+    // 切到 md 模式时移除文本模式残留的光标位置提示
+    ClearMdCaretFlash();
     if(restore === 'self'){
         restore = (md_editor_state.shown && md_editor_state.crepe) ? CaptureMdPos() : null;
     }
@@ -1508,6 +1813,8 @@ function HideMdEditor(update_last_note = true){
     // 隐藏md编辑器，显示 last-note 包裹容器（含行号）
     $(".last-note-wrapper").show();
     mdDiv.hide();
+    // 切回文本模式时移除 md 光标位置提示浮层
+    ClearMdCaretFlash();
     $("#md-toc").hide();
     $("#md-toc-resizer").hide();
     md_editor_state.shown = false;
@@ -1613,6 +1920,78 @@ function SaveMdConfig(){
     if(old_img_remote !== g_md_config.img_remote){
         Info("远程图片开关已变更，重启应用后生效");
     }
+}
+
+// ==================================================== 界面字体设置 ====================================================
+// 合并默认值并过滤非法配置，避免 html 上出现未知的字体/字号属性
+function NormalizeUiConfig(cfg){
+    let out = { font_family:'system', font_size:'normal' };
+    if(cfg && typeof cfg === 'object'){
+        if(UI_FONT_FAMILIES.indexOf(cfg.font_family) >= 0){ out.font_family = cfg.font_family; }
+        if(UI_FONT_SIZES.indexOf(cfg.font_size) >= 0){ out.font_size = cfg.font_size; }
+    }
+    return out;
+}
+
+// 应用字体设置：通过 html 的 data 属性切换 CSS 变量
+function ApplyUiConfig(){
+    document.documentElement.setAttribute('data-font-family', g_ui_config.font_family);
+    document.documentElement.setAttribute('data-font-size', g_ui_config.font_size);
+
+    // 字体/行高变化后行号需要重新测量；尽量保持原来的滚动位置
+    let ta = document.getElementById('last-note');
+    if(ta && ta.clientWidth > 0){
+        let scroll_top = ta.scrollTop;
+        UpdateLastNoteGutter(ta.value);
+        ta.scrollTop = scroll_top;
+        $("#last-note").trigger('scroll');
+    }
+
+    // 目录高亮缓存的是标题相对位置，字体变化后需标记失效
+    if(window.MdToc && typeof MdToc.refreshLayout === 'function'){
+        MdToc.refreshLayout();
+    }
+
+    // 通知编辑器/CodeMirror 等组件重新计算布局
+    window.dispatchEvent(new Event('resize'));
+}
+
+// 打开字体设置弹框，回显当前配置
+function ShowUiConfigModal(){
+    $("#ui-cfg-font-family").val(g_ui_config.font_family);
+    $("input[name='ui-cfg-font-size']").prop('checked', false);
+    $("input[name='ui-cfg-font-size'][value='" + g_ui_config.font_size + "']").prop('checked', true);
+    UpdateUiConfigPreview();
+    $("#ui-config-modal").modal('show');
+}
+
+// 弹框内预览：在预览容器上覆盖字体/字号属性，不影响主界面
+function UpdateUiConfigPreview(){
+    let family = $("#ui-cfg-font-family").val() || 'system';
+    let size = $("input[name='ui-cfg-font-size']:checked").val() || 'normal';
+    $("#ui-cfg-preview").attr('data-font-family', family).attr('data-font-size', size);
+}
+
+// 恢复默认（先改表单和预览，点保存后才真正生效）
+function ResetUiConfigForm(){
+    $("#ui-cfg-font-family").val('system');
+    $("input[name='ui-cfg-font-size']").prop('checked', false);
+    $("input[name='ui-cfg-font-size'][value='normal']").prop('checked', true);
+    UpdateUiConfigPreview();
+}
+
+// 保存字体设置并立即应用
+function SaveUiConfig(){
+    let cfg = NormalizeUiConfig({
+        font_family: $("#ui-cfg-font-family").val(),
+        font_size: $("input[name='ui-cfg-font-size']:checked").val(),
+    });
+    g_ui_config.font_family = cfg.font_family;
+    g_ui_config.font_size = cfg.font_size;
+    CallSys('ui-config-set', g_ui_config);
+    ApplyUiConfig();
+    $("#ui-config-modal").modal('hide');
+    Info("字体设置已保存");
 }
 
 // ==================================================== 本地文件编辑模式（只支持md文件） ====================================================
@@ -2044,6 +2423,8 @@ $(function(){
     CallSys('get-last-note')
     // 请求MD配置（符号类经__MD_CFG即时生效，Latex/目录在返回后应用）
     CallSys('md-config-get')
+    // 请求界面字体设置（html 上已有默认属性，返回后按配置覆盖）
+    CallSys('ui-config-get')
     // 请求diff面板设置（比对模式、过滤正则、是否只显示变更行）
     CallSys('diff-config-get')
     // 初始化MD目录宽度拖拽
@@ -2072,6 +2453,20 @@ $(function(){
 
     $("#md-cfg-save-btn").click(function(){
         SaveMdConfig();
+    });
+
+    // 字体设置弹框：下拉/单选变化时实时刷新预览
+    $("#ui-cfg-font-family").change(function(){
+        UpdateUiConfigPreview();
+    });
+    $("input[name='ui-cfg-font-size']").change(function(){
+        UpdateUiConfigPreview();
+    });
+    $("#ui-cfg-reset-btn").click(function(){
+        ResetUiConfigForm();
+    });
+    $("#ui-cfg-save-btn").click(function(){
+        SaveUiConfig();
     });
 
     $("#search-btn").click(()=>{

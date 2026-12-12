@@ -252,6 +252,15 @@
         },
         show(){ $("#md-toc").show(); },
         hide(){ $("#md-toc").hide(); },
+        // 字体/字号变化后重新计算标题位置缓存和高亮
+        refreshLayout(){
+            cacheDirty = true;
+            if(typeof requestAnimationFrame === 'function'){
+                requestAnimationFrame(function(){ HighlightActive(); });
+            }else{
+                HighlightActive();
+            }
+        },
         // 编辑器创建完成后调用：update 执行时 ProseMirror 尚未挂载，跟随监听可能未绑定
         bind(){ BindFollow(); },
     };

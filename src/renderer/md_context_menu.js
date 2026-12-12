@@ -77,6 +77,26 @@
         }
     }
 
+    // 文本编辑区右键：把光标同步到点击位置
+    // 部分环境下右键不会自动移动 textarea 光标，会导致切换模式时按旧光标位置定位
+    function SyncTextareaCaret(e){
+        const ta = document.getElementById('last-note');
+        if(!ta || !document.caretPositionFromPoint){ return; }
+        let pos = null;
+        try{
+            pos = document.caretPositionFromPoint(e.clientX, e.clientY);
+        }catch(err){
+            pos = null;
+        }
+        if(!pos || pos.offsetNode !== ta){ return; }
+        // 点击落在已有选区内时保留选区，不取消用户的选择
+        const start = ta.selectionStart;
+        const end = ta.selectionEnd;
+        if(start !== end && pos.offset >= start && pos.offset <= end){ return; }
+        ta.focus();
+        try{ ta.setSelectionRange(pos.offset, pos.offset); }catch(err){ /* ignore */ }
+    }
+
     function InsertTable(rows, cols){
         if(!RunCommand('insertTable', { row: rows, col: cols })){
             ToastError('当前位置无法插入表格');
@@ -503,6 +523,7 @@
             className: 'md-context-menu md-text-context-menu',
             build: function($trigger, e){
                 if(md_editor_state.shown){ return false; }
+                SyncTextareaCaret(e);
                 return {
                     items: {
                         switchMd: {

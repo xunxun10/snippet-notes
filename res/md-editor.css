@@ -21,16 +21,19 @@
 #md-editor .milkdown .ProseMirror{
     padding: 10px 24px; /* 顶部 10px，左右 24px */
 }
-/* 字号收敛：正文基准 14px，与主界面一致；标题梯度压缩，避免突兀 */
+/* 字号收敛：正文基准跟随字体设置（默认 14px，与主界面一致）；标题梯度压缩，避免突兀 */
 #md-editor .milkdown{
-    font-size: 14px; /* 覆盖 --crepe-base-font-size 默认 16px */
+    font-size: var(--content-font-size); /* 覆盖 --crepe-base-font-size 默认 16px */
+    --crepe-base-font-size: var(--content-font-size);
+    --crepe-font-default: var(--app-font-family);
+    --crepe-font-title: var(--app-title-font-family);
 }
-#md-editor .milkdown .ProseMirror h1{ font-size: 22px; line-height: 1.3; }
-#md-editor .milkdown .ProseMirror h2{ font-size: 19px; line-height: 1.3; }
-#md-editor .milkdown .ProseMirror h3{ font-size: 17px; line-height: 1.4; }
-#md-editor .milkdown .ProseMirror h4{ font-size: 15px; line-height: 1.4; }
-#md-editor .milkdown .ProseMirror h5{ font-size: 14px; line-height: 1.5; }
-#md-editor .milkdown .ProseMirror h6{ font-size: 13px; line-height: 1.5; }
+#md-editor .milkdown .ProseMirror h1{ font-size: calc(var(--content-font-size) * 1.571); line-height: 1.3; }
+#md-editor .milkdown .ProseMirror h2{ font-size: calc(var(--content-font-size) * 1.357); line-height: 1.3; }
+#md-editor .milkdown .ProseMirror h3{ font-size: calc(var(--content-font-size) * 1.214); line-height: 1.4; }
+#md-editor .milkdown .ProseMirror h4{ font-size: calc(var(--content-font-size) * 1.071); line-height: 1.4; }
+#md-editor .milkdown .ProseMirror h5{ font-size: var(--content-font-size); line-height: 1.5; }
+#md-editor .milkdown .ProseMirror h6{ font-size: calc(var(--content-font-size) * 0.929); line-height: 1.5; }
 /* 表格边框：用固定颜色保证可见（color-mix 在老版 Chromium 可能不支持） */
 #md-editor .milkdown .milkdown-table-block th,
 #md-editor .milkdown .milkdown-table-block td{
@@ -80,10 +83,11 @@
     padding-top: 4px; /* 原 10px，顶部语言条占位偏大 */
 }
 
-/* md 编辑器激活状态 */
-#md-mode-btn.active{
+/* md 编辑器激活状态：只用底色/描边提示，图标颜色保持与其它工具按钮一致 */
+#md-mode-btn.active,
+#file-md-mode-btn.active{
     background: rgba(0,0,0,.06);
-    color: #303133;
+    color: #909399;
     border-color: #c0c4cc !important;
 }
 
@@ -105,20 +109,21 @@
     border-left: 1px solid #ececec;
     border-bottom: 1px solid #ececec;
     padding: 8px 0;
-    font-size: 12px;
+    font-size: var(--sidebar-font-size);
     z-index: 5;
 }
 #md-toc .toc-empty{
     color: #999;
     text-align: center;
     padding: 12px 0;
+    font-size: var(--sidebar-font-size);
 }
 #md-toc .toc-item{
     display: block;
     padding: 3px 12px;
     color: #333;
-    font-size: 12px;
-    line-height: 18px;
+    font-size: var(--sidebar-font-size);
+    line-height: var(--sidebar-line-height);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -253,7 +258,7 @@ body.toc-resizing #md-toc-resizer{
     border-left: 1px solid #ececec;
     border-bottom: 1px solid #ececec;
     padding: 6px 0;
-    font-size: 12px;
+    font-size: var(--sidebar-font-size);
     z-index: 4;
 }
 #file-tree-header{
@@ -269,7 +274,7 @@ body.toc-resizing #md-toc-resizer{
     vertical-align: middle;
     font-weight: 600;
     color: #303133;
-    font-size: 12px;
+    font-size: var(--sidebar-font-size);
 }
 #file-tree-refresh{
     display: inline-block;
@@ -289,8 +294,8 @@ body.toc-resizing #md-toc-resizer{
 .ft-root{
     margin-top: 3px;
     color: #909399;
-    font-size: 11px;
-    line-height: 15px;
+    font-size: calc(var(--sidebar-font-size) - 1px);
+    line-height: calc(var(--sidebar-line-height) - 3px);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -304,7 +309,7 @@ body.toc-resizing #md-toc-resizer{
     overflow: hidden;
     text-overflow: ellipsis;
     padding: 3px 10px 3px 0;
-    line-height: 18px;
+    line-height: var(--sidebar-line-height);
     cursor: pointer;
     color: #333;
     user-select: none;
@@ -322,7 +327,7 @@ body.toc-resizing #md-toc-resizer{
     width: 14px;
     text-align: center;
     color: #909399;
-    font-size: 10px;
+    font-size: calc(var(--sidebar-font-size) - 2px);
     vertical-align: middle;
 }
 .ft-icon{
@@ -332,7 +337,7 @@ body.toc-resizing #md-toc-resizer{
     text-align: center;
     vertical-align: middle;
     color: #8aa0b8;
-    font-size: 11px;
+    font-size: calc(var(--sidebar-font-size) - 1px);
 }
 .ft-row.is-dir .ft-icon{
     color: #d3a94f;
@@ -346,8 +351,8 @@ body.toc-resizing #md-toc-resizer{
 .ft-empty{
     color: #999;
     padding: 3px 14px;
-    font-size: 11px;
-    line-height: 16px;
+    font-size: calc(var(--sidebar-font-size) - 1px);
+    line-height: calc(var(--sidebar-line-height) - 2px);
 }
 .ft-error{
     color: #f56c6c;

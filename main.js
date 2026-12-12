@@ -174,6 +174,10 @@ function CreateMenu(){
             label: 'Settings',
             submenu: [
                 {
+                    label: '字体设置',
+                    click: () => { CallWeb('ui-config-open') }
+                },
+                {
                     label: 'Markdown配置',
                     click: () => { CallWeb('md-config-open') }
                 },
@@ -671,6 +675,19 @@ function HandleWebMsg(event, msg){
             "md-config-set":function(v){
                 // 保存MD配置到 sys.conf
                 g_conf.Set('md_config', v);
+            },
+            "ui-config-get":function(v){
+                // 返回界面字体设置（不存在时返回空对象，由前端合并默认值）
+                // ini存储为JSON字符串，读取时反序列化
+                let cfg = g_conf.GetOrSet('ui_config', {});
+                if(typeof cfg == 'string'){
+                    try{ cfg = JSON.parse(cfg); }catch(e){ cfg = {}; }
+                }
+                CallWeb('ui-config-value', cfg);
+            },
+            "ui-config-set":function(v){
+                // 保存界面字体设置到 sys.conf
+                g_conf.Set('ui_config', v);
             },
             "diff-config-get":function(v){
                 // 返回diff面板设置（不存在时返回空对象，由前端合并默认值）

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html data-font-family="system" data-font-size="normal">
   <head>
     <meta charset="UTF-8">
     <!-- https://developer.mozilla.org/zh-CN/docs/Web/HTTP/CSP -->
@@ -59,7 +59,7 @@
             <li class="note-only"><a id="note-replace-btn" class="top-nav edit-panel-btn glyphicon glyphicon-search" title="对当前笔记进行查找并替换"></a></li>
             <li class="note-only"><a id="add-note-btn" class="top-nav edit-panel-btn glyphicon glyphicon-plus" title="添加新笔记"></a></li>
             <li class="note-only"><a id="md-export-btn" class="top-nav edit-panel-btn glyphicon glyphicon-export" title="导出当前文档"></a></li>
-            <li class="note-only"><a id="md-mode-btn" class="top-nav edit-panel-btn glyphicon glyphicon-text-width" title="markdown编辑器"></a></li>
+            <li class="note-only"><a id="md-mode-btn" class="top-nav edit-panel-btn" title="markdown编辑器"><svg class="md-mode-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="1" y="2" width="14" height="12" rx="2.4"/><path d="M4.2 10.8V5.3l3.8 4.9 3.8-4.9v5.5"/></svg></a></li>
             <li><a id="open-file-btn" class="top-nav edit-panel-btn glyphicon glyphicon-folder-open" title="打开本地md文件（进入本地文件编辑模式）"></a></li>
         </ul>
         <ul id="file-nav-tabs" class="nav nav-tabs" style="display: none;">
@@ -68,7 +68,7 @@
             <li><a id="file-replace-btn" class="top-nav edit-panel-btn glyphicon glyphicon-search" title="对当前文件进行查找并替换"></a></li>
             <li><a id="file-new-btn" class="top-nav edit-panel-btn glyphicon glyphicon-file" title="新建md文件"></a></li>
             <li><a id="file-md-export-btn" class="top-nav edit-panel-btn glyphicon glyphicon-export" title="导出当前文档"></a></li>
-            <li><a id="file-md-mode-btn" class="top-nav edit-panel-btn glyphicon glyphicon-text-width" title="markdown编辑器"></a></li>
+            <li><a id="file-md-mode-btn" class="top-nav edit-panel-btn" title="markdown编辑器"><svg class="md-mode-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="1" y="2" width="14" height="12" rx="2.4"/><path d="M4.2 10.8V5.3l3.8 4.9 3.8-4.9v5.5"/></svg></a></li>
             <li><a id="file-lock-btn" class="top-nav edit-panel-btn glyphicon glyphicon-pencil" title="只读模式，点击进入编辑"></a></li>
             <li><a id="file-open-btn" class="top-nav edit-panel-btn glyphicon glyphicon-folder-open" title="打开本地md文件"></a></li>
         </ul>
@@ -195,6 +195,51 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
                     <button type="button" class="btn btn-primary" id="md-cfg-save-btn">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 字体设置弹框 -->
+    <div id="ui-config-modal" class="modal fade" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog ui-config-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
+                    <h4 class="modal-title">字体设置</h4>
+                </div>
+                <div class="modal-body">
+                    <div class="ui-cfg-row">
+                        <label for="ui-cfg-font-family">界面字体</label>
+                        <select id="ui-cfg-font-family" class="form-control ui-cfg-select">
+                            <option value="system">系统默认</option>
+                            <option value="yahei">微软雅黑</option>
+                            <option value="pingfang">苹方</option>
+                            <option value="sourcehan">思源黑体</option>
+                            <option value="songti">宋体</option>
+                            <option value="kaiti">楷体</option>
+                        </select>
+                        <div class="ui-cfg-hint">字体未安装时会自动回退到系统可用字体</div>
+                    </div>
+                    <div class="ui-cfg-row">
+                        <label>内容字号</label>
+                        <div class="ui-cfg-size-group">
+                            <label class="ui-cfg-radio"><input type="radio" name="ui-cfg-font-size" value="small"> 小</label>
+                            <label class="ui-cfg-radio"><input type="radio" name="ui-cfg-font-size" value="normal"> 标准</label>
+                            <label class="ui-cfg-radio"><input type="radio" name="ui-cfg-font-size" value="large"> 大</label>
+                            <label class="ui-cfg-radio"><input type="radio" name="ui-cfg-font-size" value="xlarge"> 极大</label>
+                        </div>
+                    </div>
+                    <div id="ui-cfg-preview" class="ui-cfg-preview" data-font-family="system" data-font-size="normal">
+                        <div class="ui-cfg-preview-label">预览</div>
+                        <div class="ui-cfg-preview-content">正文预览：Snippet Notes，让记录更轻快。The quick brown fox 0123456789</div>
+                        <div class="ui-cfg-preview-side">目录 / 文件树 / 行号：第一章 快速开始</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-default" id="ui-cfg-reset-btn">恢复默认</button>
+                    <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-primary" id="ui-cfg-save-btn">保存</button>
                 </div>
             </div>
         </div>

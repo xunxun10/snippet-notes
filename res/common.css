@@ -1,4 +1,69 @@
 
+/* ===== 界面字体与字号 =====
+   通过 [data-font-family] / [data-font-size] 切换（主界面挂在 html 上，字体设置弹框的预览区局部覆盖）。
+   内容区与侧栏使用独立变量，不直接改 body 基准字号，避免影响 Bootstrap 布局。 */
+:root{
+    --app-font-family: "Helvetica Neue", Helvetica, Arial, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    --app-title-font-family: "Noto Serif", Cambria, "Times New Roman", Times, serif;
+    --content-font-size: 14px;
+    --content-line-height: 22px;
+    --sidebar-font-size: 12px;
+    --sidebar-line-height: 18px;
+    --diff-line-height: 20px;
+}
+[data-font-size="small"]{
+    --content-font-size: 13px;
+    --content-line-height: 20px;
+    --sidebar-font-size: 11px;
+    --sidebar-line-height: 17px;
+    --diff-line-height: 19px;
+}
+[data-font-size="normal"]{
+    --content-font-size: 14px;
+    --content-line-height: 22px;
+    --sidebar-font-size: 12px;
+    --sidebar-line-height: 18px;
+    --diff-line-height: 20px;
+}
+[data-font-size="large"]{
+    --content-font-size: 16px;
+    --content-line-height: 25px;
+    --sidebar-font-size: 13px;
+    --sidebar-line-height: 20px;
+    --diff-line-height: 23px;
+}
+[data-font-size="xlarge"]{
+    --content-font-size: 18px;
+    --content-line-height: 28px;
+    --sidebar-font-size: 14px;
+    --sidebar-line-height: 22px;
+    --diff-line-height: 26px;
+}
+[data-font-family="system"]{
+    --app-font-family: "Helvetica Neue", Helvetica, Arial, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    --app-title-font-family: "Noto Serif", Cambria, "Times New Roman", Times, serif;
+}
+[data-font-family="yahei"]{
+    --app-font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    --app-title-font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+}
+[data-font-family="pingfang"]{
+    --app-font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --app-title-font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+[data-font-family="sourcehan"]{
+    --app-font-family: "Source Han Sans SC", "Source Han Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    --app-title-font-family: "Source Han Sans SC", "Source Han Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+}
+[data-font-family="songti"]{
+    --app-font-family: "SimSun", "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+    --app-title-font-family: "SimSun", "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+}
+[data-font-family="kaiti"]{
+    --app-font-family: "KaiTi", "Kaiti SC", "STKaiti", "Noto Serif CJK SC", serif;
+    --app-title-font-family: "KaiTi", "Kaiti SC", "STKaiti", "Noto Serif CJK SC", serif;
+}
+
 /*全局采用height包含padding的模式(但不包括margin)，以兼容bootstrap*/
 *{
     -webkit-box-sizing: border-box;
@@ -7,6 +72,7 @@
 }
 
 body {
+  font-family: var(--app-font-family);
   padding: 10px 10px;
   overflow-y:hidden;
 }
@@ -145,7 +211,7 @@ body.file-mode #last-note-board{
 }
 #last-note{
     height:calc( 100% - 34px );
-    line-height: 25px;
+    line-height: var(--content-line-height);
 }
 .equal-width-font{
     font-family: "Source Han Mono",Menlo,Monaco,Consolas,"Courier New",monospace;
@@ -230,6 +296,25 @@ body.file-mode #last-note-board{
 .edit-panel-btn.disabled{
     color: #c0c4cc;
     pointer-events: none;
+}
+/* markdown 模式切换图标：方框 M 徽标。
+   对齐与尺寸向 glyphicon 按钮看齐（下移 1px、内边距 6px 使按钮宽 30px） */
+#md-mode-btn, #file-md-mode-btn{
+    position: relative;
+    top: 1px;
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+}
+.md-mode-icon{
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    vertical-align: middle;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 
@@ -395,22 +480,22 @@ body.file-mode #last-note-board{
     padding: 6px 5px 6px 2px;
     border-right: 1px solid #e4e7ed;
     text-align: right;
-    font-size: 12px;
+    font-size: var(--sidebar-font-size);
     color: #909399;
     user-select: none; /* 避免复制时带上行号 */
     flex-shrink: 0; /* 防止flex压缩 */
 }
 .diff-gutter-line{
-    line-height: 20px;
-    height: 20px;
+    line-height: var(--diff-line-height);
+    height: var(--diff-line-height);
     overflow: hidden;
 }
 .diff-content{
     flex: 1;
     padding: 6px 10px;
     white-space: pre;
-    line-height: 20px;
-    font-size: 14px;
+    line-height: var(--diff-line-height);
+    font-size: var(--content-font-size);
 }
 .diff-btns{
     /* 固定显示在右侧中间位置 */
@@ -594,7 +679,7 @@ legend {
     border: 1px solid #dcdfe6;
     border-radius: 0 0 6px 6px;
     margin-top: -1px;
-    line-height: 22px; /* 与 gutter 行高一致 */
+    line-height: var(--content-line-height); /* 与 gutter 行高一致 */
     background: #fff;
     box-shadow: 0 2px 8px rgba(0,0,0,.04);
 }
@@ -610,14 +695,14 @@ legend {
     /* 右边框稍淡一点，作为分隔 */
     border-right: 1px solid rgba(0,0,0,0.06);
     text-align: right;
-    font-size: 12px;
+    font-size: var(--sidebar-font-size);
     color: rgba(0,0,0,0.4);
     overflow: hidden;
     user-select: none;
-    line-height: 22px; /* 与 gutter 行高一致 */
+    line-height: var(--content-line-height); /* 与正文行高一致 */
 }
 .last-note-gutter .gutter-line{
-    height: 22px;
+    height: var(--content-line-height);
     overflow: hidden;
 }
 #last-note{
@@ -628,7 +713,8 @@ legend {
     overflow: auto;
     border: none; /* 取消边框 */
     padding: 6px 10px;
-    line-height: 22px; /* 与 gutter 行高一致 */
+    font-size: var(--content-font-size);
+    line-height: var(--content-line-height); /* 与 gutter 行高一致 */
 }
 
 #note-history-desc{
@@ -743,6 +829,31 @@ legend {
 .context-menu li:hover {
     background-color: #007bff;
     color: white;
+}
+
+/* 切换编辑模式（md/文本）后短暂高亮光标所在行，作为位置提示 */
+@keyframes caret-flash-fade {
+    0% { opacity: 0; }
+    10% { opacity: 1; }
+    65% { opacity: 1; }
+    100% { opacity: 0; }
+}
+.caret-flash-hint {
+    position: fixed;
+    z-index: 3000;
+    pointer-events: none;
+    border-radius: 3px;
+    background: rgba(0, 123, 255, 0.14);
+    animation: caret-flash-fade 1.4s ease-out forwards;
+}
+.caret-flash-bar {
+    position: fixed;
+    z-index: 3001;
+    width: 2px;
+    pointer-events: none;
+    background: #007bff;
+    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.18);
+    animation: caret-flash-fade 1.4s ease-out forwards;
 }
 
 /* md 编辑器右键菜单：与主界面菜单风格统一 */
@@ -945,6 +1056,85 @@ legend {
     padding: 2px 6px;
     font-size: 13px;
     vertical-align: middle;
+}
+
+/* ===== 字体设置弹框 ===== */
+#ui-config-modal .ui-config-dialog{
+    width: 620px;
+    margin-top: 15vh;
+}
+#ui-config-modal .modal-body{
+    padding: 10px 15px;
+}
+#ui-config-modal .ui-cfg-row{
+    margin: 8px 0;
+    display: block;
+}
+#ui-config-modal .ui-cfg-row > label{
+    display: inline-block;
+    min-width: 80px;
+    margin-bottom: 0;
+    font-weight: normal;
+    vertical-align: middle;
+}
+#ui-config-modal .ui-cfg-select{
+    display: inline-block;
+    width: 200px;
+    height: 30px;
+    padding: 2px 6px;
+    font-size: 13px;
+    vertical-align: middle;
+}
+#ui-config-modal .ui-cfg-hint{
+    margin-top: 4px;
+    color: #909399;
+    font-size: 12px;
+}
+#ui-config-modal .ui-cfg-size-group{
+    display: inline-block;
+    vertical-align: middle;
+}
+#ui-config-modal .ui-cfg-radio{
+    display: inline-block;
+    margin: 0 18px 0 0;
+    font-weight: normal;
+    cursor: pointer;
+    vertical-align: middle;
+}
+#ui-config-modal .ui-cfg-radio input{
+    margin: 0 5px 0 0;
+    vertical-align: middle;
+}
+.ui-cfg-preview{
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid #e4e7ed;
+    border-radius: 6px;
+    background: #fafafa;
+    overflow: hidden;
+}
+.ui-cfg-preview-label{
+    margin-bottom: 6px;
+    color: #909399;
+    font-size: 12px;
+    line-height: 16px;
+}
+.ui-cfg-preview-content{
+    font-family: var(--app-font-family);
+    font-size: var(--content-font-size);
+    line-height: var(--content-line-height);
+    color: #333;
+    white-space: normal;
+    word-break: break-word;
+}
+.ui-cfg-preview-side{
+    margin-top: 4px;
+    font-family: var(--app-font-family);
+    font-size: var(--sidebar-font-size);
+    line-height: var(--sidebar-line-height);
+    color: #606266;
+    white-space: normal;
+    word-break: break-word;
 }
 
 /* ===== 导出下拉菜单：绝对定位（非flex），仿 search-param 下拉视觉 ===== */
