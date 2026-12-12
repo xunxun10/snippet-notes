@@ -20,7 +20,22 @@
     <script type="text/javascript" src="lib/mark/jquery.mark.js"></script>
     <script type="text/javascript" src="lib/diff/diff.js"></script>
     <script type="text/javascript" src="./util/my_util.js"></script>
+    <!-- 注意：以下脚本按顺序依赖（共享全局作用域，经典脚本非同ES模块），
+         新增模块必须放在其依赖项之后；renderer.js 提供公共状态与基础函数，须最先加载 -->
     <script type="text/javascript" src="./renderer.js"></script>
+    <script type="text/javascript" src="./src/renderer/image_cache.js"></script>
+    <script type="text/javascript" src="./src/renderer/sys_call.js"></script>
+    <script type="text/javascript" src="./src/renderer/note_view.js"></script>
+    <script type="text/javascript" src="./src/renderer/gutter.js"></script>
+    <script type="text/javascript" src="./src/renderer/layout.js"></script>
+    <script type="text/javascript" src="./src/renderer/editor_pos_sync.js"></script>
+    <script type="text/javascript" src="./src/renderer/caret_flash.js"></script>
+    <script type="text/javascript" src="./src/renderer/md_editor.js"></script>
+    <script type="text/javascript" src="./src/renderer/md_config.js"></script>
+    <script type="text/javascript" src="./src/renderer/ui_config.js"></script>
+    <script type="text/javascript" src="./src/renderer/local_file.js"></script>
+    <script type="text/javascript" src="./src/renderer/file_external.js"></script>
+    <script type="text/javascript" src="./src/renderer/ui_events.js"></script>
     <script type="text/javascript" src="./src/renderer/note_event.js"></script>
     <script type="text/javascript" src="./src/renderer/diff_panel.js"></script>
     <script type="text/javascript" src="./src/renderer/note_list.js"></script>
