@@ -286,11 +286,16 @@ function incr(){
     local diff_files=$(diff <(echo "$new_md5") <(echo "$old_md5") | grep "^< " | sed -r 's#.*\s\*?./dist#./dist#g')
     Info "文件有变化:\n$diff_files"
 
-    local incr_tar_name="snippet-notes.$version.${ARCH_TAG}.incr.tar.gz.zip"
+    local incr_zip_name="snippet-notes.$version.${ARCH_TAG}.incr.zip"
 
-    # 清理所有历史增量包及解包目录（用通配符，兼容版本号/架构变化导致的残留）
-    rm -rf "$incr_dir" dist/snippet-notes.*.incr.tar.gz.zip && mkdir -p "$incr_dir"
+    # 清理所有历史增量包及解包目录（用通配符，兼容旧版 incr.tar.gz.zip 命名、版本号/架构变化导致的残留）
+    rm -rf "$incr_dir" dist/snippet-notes.*.incr*.zip && mkdir -p "$incr_dir"
     CheckOption "创建增量目录失败"
+
+    if [ ! -f "$ZA" ]; then
+        Error "未找到 7za（$ZA），请先执行 npm install"
+        exit 1
+    fi
 
     for file in $diff_files; do
         local abs_file=$(readlink -m "$file")
@@ -302,8 +307,9 @@ function incr(){
         CheckOption "复制文件失败"
     done
 
-    Info "压缩增量文件到 $incr_tar_name"
-    ( cd "$incr_dir" && tar -zcvf "../$incr_tar_name" * )
+    Info "压缩增量文件到 $incr_zip_name"
+    # 直接生成真正的 zip（旧实现用 tar 生成却套了 .zip 后缀，只能靠改名伪装）
+    ( cd "$incr_dir" && "$ZA" a -tzip -bso0 -bsp0 "../$incr_zip_name" * )
     CheckOption "压缩增量包失败"
 
     # 更新标签文件（md5 信息暂存到 dist 下）
