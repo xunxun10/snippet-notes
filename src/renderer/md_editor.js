@@ -1,7 +1,7 @@
 // 渲染进程：Markdown 编辑器（Crepe）显示 / 隐藏 / 模式切换
 
 
-let md_editor_state = { shown: false, crepe: null, frontmatter: false };
+let md_editor_state = { shown: false, crepe: null, frontmatter: false, source: null, serialized: '' };
 
 // ---- YAML frontmatter 兼容（skill 格式 md） ----
 // Crepe 不支持 frontmatter：开头的 --- 之后紧接正文、再来一行 --- 时，后者会被当成 setext
@@ -63,12 +63,99 @@ function MdEditorToFrontmatter(md){
     let rest = lines.slice(close + 1).join('\n');
     return '---\n' + body + '\n---\n' + rest;
 }
-// 取编辑器内容的统一入口：图片链接现实化前先还原 frontmatter
-function GetMdEditorMarkdown(){
+// 直接取编辑器当前序列化内容（会经过 remark-stringify，格式可能被规范化）
+function GetMdEditorRawMarkdown(){
     let md = '';
     try{ md = (md_editor_state.crepe ? md_editor_state.crepe.getMarkdown() : '') || ''; }catch(e){ md = ''; }
     if(md && md_editor_state.frontmatter){ md = MdEditorToFrontmatter(md); }
     return md;
+}
+
+// 取编辑器内容的统一入口：优先返回“保留原始格式”的源文本。
+// Crepe 是所见即所得编辑器，每次输出都会经 remark-stringify 重新序列化，
+// 会把 --- 改成 ***、补全/去掉转义、重排表格等。若直接写回，仅打开 md 模式
+// 也可能造成文件内容变化。这里维护 source（原始格式）与 serialized（当前
+// 编辑器序列化结果）两份文本，用户编辑时只把发生变化的行替换到 source，
+// 未改动的行保持磁盘原文。
+function GetMdEditorMarkdown(){
+    if(md_editor_state.crepe && md_editor_state.source != null){
+        return md_editor_state.source;
+    }
+    return GetMdEditorRawMarkdown();
+}
+
+// 拆分文本为行数组，并记录末尾是否带换行（避免源文件末尾换行差异导致行数不一致）
+function MdSplitLines(text){
+    text = String(text == null ? '' : text);
+    if(text === ''){ return { lines: [], eol: false }; }
+    let eol = /\n$/.test(text);
+    let body = eol ? text.slice(0, -1) : text;
+    return { lines: body.split('\n'), eol: eol };
+}
+
+// 拼接行数组，保留源文件末尾是否有换行的习惯
+function MdJoinLines(lines, eol){
+    let text = lines.join('\n');
+    if(text !== '' && eol){ text += '\n'; }
+    return text;
+}
+
+// 将编辑器最新序列化结果 next 应用到原始文本 source：
+// 以 base（上一次序列化结果）与 next 的行级差异定位编辑区域，只替换这些行，
+// 其余行继续使用 source 原文。
+function PatchMdSource(source, base, next){
+    if(base === next){ return source; }
+    if(typeof Diff === 'undefined' || !Diff.diffArrays){ return next; }
+    let s = MdSplitLines(source);
+    let b = MdSplitLines(base);
+    let n = MdSplitLines(next);
+    // source 与 base 行数不同说明存在无法按行对齐的格式差异（如 setext 标题），
+    // 改为按内容对齐 source 与 next，仍尽量保留原文未改动的行。
+    if(s.lines.length !== b.lines.length){ return MdPatchByContent(source, next); }
+    // 编辑距离过大时（大面积粘贴/删除）放弃行级合并，避免 diff 计算卡顿
+    let parts = Diff.diffArrays(b.lines, n.lines, { maxEditLength: 2000 });
+    if(!parts){ return MdPatchByContent(source, next); }
+    let out = [];
+    let bi = 0;
+    for(let i = 0; i < parts.length; i++){
+        let part = parts[i];
+        if(part.removed){
+            bi += part.value.length;
+        }else if(part.added){
+            out.push.apply(out, part.value);
+        }else{
+            for(let k = 0; k < part.value.length; k++){
+                out.push(s.lines[bi]);
+                bi += 1;
+            }
+        }
+    }
+    return MdJoinLines(out, s.eol);
+}
+
+// 按内容对齐 source 与 next：相同的行保留原文，变化的行采用序列化结果
+function MdPatchByContent(source, next){
+    if(typeof Diff === 'undefined' || !Diff.diffArrays){ return next; }
+    let s = MdSplitLines(source);
+    let n = MdSplitLines(next);
+    let parts = Diff.diffArrays(s.lines, n.lines, { maxEditLength: 2000 });
+    if(!parts){ return next; }
+    let out = [];
+    let si = 0;
+    for(let i = 0; i < parts.length; i++){
+        let part = parts[i];
+        if(part.removed){
+            si += part.value.length;
+        }else if(part.added){
+            out.push.apply(out, part.value);
+        }else{
+            for(let k = 0; k < part.value.length; k++){
+                out.push(s.lines[si]);
+                si += 1;
+            }
+        }
+    }
+    return MdJoinLines(out, n.eol);
 }
 
 
@@ -98,6 +185,9 @@ function ShowMdEditor(restore){
     mdDiv.css('height', GetEditorHeight() + 'px');
     // 记录当前文档是否含 YAML frontmatter，取回编辑器内容时据此还原
     md_editor_state.frontmatter = !!MatchMdFrontmatter($("#last-note").val());
+    // 重建编辑器时重置序列化基线；source 先取当前文本，待 create 完成后记录最新基线
+    md_editor_state.source = $("#last-note").val() || '';
+    md_editor_state.serialized = '';
     // 关闭原生拼写检查，避免英文单词下方出现红色波浪线
     mdDiv.attr('spellcheck', 'false');
     md_editor_state.shown = true;
@@ -120,6 +210,10 @@ function ShowMdEditor(restore){
         },
     });
     let crepe = md_editor_state.crepe;
+    // 安装块级 HTML 扩展（p/div/center/table/img/hr），须在 create() 之前
+    if(window.MilkdownHtml){ MilkdownHtml.install(crepe); }
+    // 安装 Mermaid 流程图扩展（```mermaid 代码块渲染为图表），须在 create() 之前
+    if(window.MilkdownMermaid){ MilkdownMermaid.install(crepe); }
     // 编辑内容变化时同步回 #last-note，驱动 edit-flag 等原有逻辑
     md_editor_state.crepe.on((listener)=>{
         listener.markdownUpdated((_, md)=>{
@@ -128,10 +222,17 @@ function ShowMdEditor(restore){
             if(GetFileReadonly()){ return; }
             // 还原为源格式的 frontmatter，保证 #last-note 与磁盘内容一致
             if(md_editor_state.frontmatter){ md = MdEditorToFrontmatter(md); }
+            // 将本次编辑按行合并回原文，未改动的行保留磁盘原格式
+            if(md_editor_state.source == null){
+                md_editor_state.source = $("#last-note").val() || '';
+            }
+            let patched = PatchMdSource(md_editor_state.source, md_editor_state.serialized, md);
+            md_editor_state.source = patched;
+            md_editor_state.serialized = md;
             // 把 blob 图片链接现实化为持久链接（base64/本地相对路径）
-            md = RealizeBlobLinks(md);
-            $("#last-note").val(md);
-            MdToc.update(md);
+            let out = RealizeBlobLinks(patched);
+            $("#last-note").val(out);
+            MdToc.update(out);
             TriggerNoteInput();
         });
     });
@@ -143,12 +244,11 @@ function ShowMdEditor(restore){
         if(GetFileReadonly()){
             try{ crepe.setReadonly(true); }catch(e){}
         }
-        // markdownUpdated 在初次创建时不触发，md编辑器加载后可能已自动格式化内容
-        //（如补全末尾换行），文件模式下将实际内容同步回 #last-note 与 working，
-        // 使tab上的变更标记与保存/关闭检查一致；仅当本实例仍为当前编辑器且非只读时同步
-        //（只读模式下不反馈格式化，避免误报变更标记）
-        if(file_data.mode && !GetFileReadonly() && md_editor_state.crepe === crepe){
-            try{ $("#last-note").val(RealizeCacheOnString(GetMdEditorMarkdown())); }catch(e){}
+        // 记录原始文本与编辑器首次序列化结果：之后只把用户实际编辑的行合并回原文，
+        // 避免仅打开 md 模式就因 remark-stringify 规范化而改写文件。
+        if(md_editor_state.crepe === crepe){
+            md_editor_state.source = $("#last-note").val() || '';
+            try{ md_editor_state.serialized = GetMdEditorRawMarkdown(); }catch(e){ md_editor_state.serialized = md_editor_state.source; }
         }
         TriggerNoteInput();
         if(restore && md_editor_state.crepe === crepe){
@@ -175,7 +275,8 @@ function HideMdEditor(update_last_note = true){
     md_editor_state.shown = false;
     $("#md-mode-btn").removeClass('active');
     $("#file-md-mode-btn").removeClass('active').attr('title', 'markdown编辑器');
-    // 更新last-note为md编辑器的内容（只读模式下编辑器内容可能已被自动格式化，不写回，避免误报变更）
+    // 更新last-note为md编辑器的内容（优先使用保留原格式的 source；
+    // 只读模式下编辑器内容可能已被自动格式化，不写回，避免误报变更）
     if(update_last_note && md_editor_state.crepe && !GetFileReadonly()){
         try{ $("#last-note").val(RealizeCacheOnString(GetMdEditorMarkdown())); }catch(e){}
         TriggerNoteInput();
@@ -185,6 +286,8 @@ function HideMdEditor(update_last_note = true){
         try{ md_editor_state.crepe.destroy(); }catch(e){}
         md_editor_state.crepe = null;
     }
+    md_editor_state.source = null;
+    md_editor_state.serialized = '';
     // 切回文本模式后同步行号列（md模式期间的变更需反映到行号）
     UpdateLastNoteGutter($("#last-note").val());
     // 文本模式编辑区需按文件树宽度右移

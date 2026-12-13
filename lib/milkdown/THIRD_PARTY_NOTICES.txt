@@ -54,6 +54,20 @@ Apache-2.0 文本见 https://www.apache.org/licenses/LICENSE-2.0 。
 在 `proto/milkdown/` 下执行 `npm install && node build.mjs` 重新生成。
 升级版本时请保持本文件与锁文件中版本一致。
 
+## 本地补丁说明
+
+`snippet-notes` 对 `milkdown.min.js` 的产物做了**最小限度的手工补丁**（不改动 Milkdown 行为）：
+
+1. Crepe 代码块启用 CodeMirror `lineWrapping`（自动换行）；
+2. 暴露 `getEditorView` / `runMilkdownCommand` 供右键菜单调用自带命令；
+3. 在 IIFE 末尾暴露 `globalThis.MilkdownExt = { $node, $remark, $prose, $view, Plugin, PluginKey, DOMPurify, NodeSelection }`，
+   供 `lib/milkdown/milkdown-html.js` 注册块级 HTML（p/div/center/table/hr/img）节点与 mdast 分类插件，
+   供 `src/renderer/md_mermaid.js` 注册 Mermaid 图表节点、NodeView 与代码块转换插件，
+   并供模式切换时选中 HTML / Mermaid 原子节点。
+
+升级 Milkdown 或重新构建产物时，以上补丁会丢失，需要同步把这些内容补进 `proto/milkdown/` 的构建脚本，
+而不是继续手工修改压缩产物。
+
 ## MIT License 文本
 
 对所有标注为 MIT 的组件，许可全文如下：

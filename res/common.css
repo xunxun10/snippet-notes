@@ -1012,6 +1012,56 @@ legend {
 .md-prompt-row .form-control {
     height: 34px;
 }
+/* 多行源码输入（编辑 HTML 源码）：高度自适应、等宽字体、保留原始换行 */
+.md-prompt-row .md-prompt-textarea {
+    height: auto;
+    min-height: 180px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre;
+    overflow: auto;
+    resize: vertical;
+}
+/* 带行号的多行源码输入：行号列位于输入框左侧留白内，随纵向滚动同步 */
+.md-prompt-code {
+    position: relative;
+    padding-left: 42px;
+}
+.md-prompt-code .md-prompt-textarea {
+    display: block;
+}
+.md-prompt-code .md-prompt-linenos {
+    position: absolute;
+    top: 1px;
+    bottom: 1px;
+    left: 0;
+    width: 42px;
+    box-sizing: border-box;
+    padding: 6px 7px 6px 0;
+    overflow: hidden;
+    border-radius: 4px 0 0 4px;
+    background: #fafafa;
+    color: #a8abb2;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    line-height: 18px;
+    text-align: right;
+    white-space: pre;
+    user-select: none;
+    pointer-events: none;
+}
+.md-prompt-code .md-prompt-linenos pre {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    overflow: hidden;
+    font: inherit;
+    line-height: inherit;
+    white-space: pre;
+}
 
 /* ===== 渐隐提示 Toast ===== */
 .toast-notification {

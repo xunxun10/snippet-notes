@@ -11,9 +11,10 @@ let note_data = { last_note_range:null, last_note:{}, first_open:true };
 let file_data = { mode:false, files:[], cur_index:-1, readonly:true };
 // MD 编辑器配置（持久化到 sys.conf，键名 md_config）
 // bullet: 无序列表控制符；bulletOrdered: 有序列表后缀；emphasis/strong: 强调/加粗符
-// latex: 数学公式开关；toc: 目录显示开关；escape_chars: 是否自动转义 _ * 等符号
+// latex: 数学公式开关；toc: 目录显示开关
+// escape_inner_underscore: 文本中词内的 _（如 snake_case）是否也转义；文本中的 * 与词边界上的 _ 为保证语义始终转义
 // img_store: 图片存储方式 'base64'|'local'；img_dir_rule: 本地图片存放规则（仅文件模式，{mdname}为md文件名）
-let g_md_config = { bullet:'-', bulletOrdered:'.', emphasis:'*', strong:'*', latex:true, toc:true, escape_chars:false, img_remote:false, img_store:'local', img_dir_rule:'images/{mdname}' };
+let g_md_config = { bullet:'-', bulletOrdered:'.', emphasis:'*', strong:'*', latex:true, toc:true, escape_inner_underscore:false, img_remote:false, img_store:'local', img_dir_rule:'images/{mdname}' };
 // 同步符号类配置到打包库的运行时全局，md编辑器序列化时读取（见milkdown.min.js补丁）
 function SyncMdCfgGlobal(){
     globalThis.__MD_CFG = {
@@ -21,7 +22,8 @@ function SyncMdCfgGlobal(){
         bulletOrdered: g_md_config.bulletOrdered,
         emphasis: g_md_config.emphasis,
         strong: g_md_config.strong,
-        escapeChars: g_md_config.escape_chars,
+        rule: '-',
+        escapeInnerUnderscore: g_md_config.escape_inner_underscore,
     };
 }
 SyncMdCfgGlobal();

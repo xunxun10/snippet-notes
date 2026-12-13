@@ -58,13 +58,23 @@
                 reject(e);
                 return;
             }
+            // 与编辑器一致：安装块级 HTML 扩展，保证导出效果与所见一致
+            if(window.MilkdownHtml){ MilkdownHtml.install(crepe); }
+            // 与编辑器一致：安装 Mermaid 扩展，导出克隆到已渲染的 SVG
+            if(window.MilkdownMermaid){ MilkdownMermaid.install(crepe); }
             crepe.create().then(() => {
                 try{ crepe.setReadonly(true); }catch(e){}
-                // 双帧兜底，确保 CodeMirror/KaTeX 布局完成
-                requestAnimationFrame(() => {
+                // Mermaid 渲染是异步的，等图表全部就绪后再克隆 DOM
+                const idle = (window.MilkdownMermaid && MilkdownMermaid.whenIdle)
+                    ? MilkdownMermaid.whenIdle()
+                    : Promise.resolve();
+                idle.catch(() => {}).then(() => {
+                    // 双帧兜底，确保 CodeMirror/KaTeX 布局完成
                     requestAnimationFrame(() => {
-                        host._crepe = crepe;
-                        resolve(host);
+                        requestAnimationFrame(() => {
+                            host._crepe = crepe;
+                            resolve(host);
+                        });
                     });
                 });
             }).catch(e => {
@@ -80,9 +90,12 @@
         root.querySelectorAll(
             '.milkdown-toolbar, .milkdown-toolbar-wrap, .cell-handle, .line-handle, ' +
             '.table-block-menu, .table-block-menu-button, .ProseMirror-widget, ' +
-            '.prosemirror-virtual-cursor, .milkdown-code-block .tools, .md-img-selected'
+            '.prosemirror-virtual-cursor, .milkdown-code-block .tools, .md-img-selected, ' +
+            '.sn-mermaid-head'
         ).forEach(el => el.remove());
         root.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+        // 块级 HTML 的原始源码只供编辑器回读，导出产物不保留
+        root.querySelectorAll('[data-raw]').forEach(el => el.removeAttribute('data-raw'));
         root.querySelectorAll('.ProseMirror-selectednode').forEach(el => el.classList.remove('ProseMirror-selectednode'));
         // ProseMirror 根节点在克隆后可能残留编辑态标记
         root.classList.remove('ProseMirror-focused');
@@ -121,8 +134,9 @@
         // Word 表格：无固定宽度时 Word 按内容自动排版，列会被长 URL 等撑到超出页宽。
         // 这里设 width:100% + fixed 布局收进页面，长内容换行，并移除编辑器用于横向滚动的
         // 空辅助表(.drag-preview)，避免 Word 里出现多余的空表格块。
-        root.querySelectorAll('.milkdown-table-block table').forEach(t => {
-            if(!(t.querySelector('th') || t.querySelector('td'))){
+        root.querySelectorAll('.milkdown-table-block table, .sn-html-block table').forEach(t => {
+            // 仅编辑器表格需要清理空辅助表；raw HTML 表格保留用户结构
+            if(t.closest('.milkdown-table-block') && !(t.querySelector('th') || t.querySelector('td'))){
                 t.remove();
                 return;
             }
@@ -132,7 +146,7 @@
             let style = t.getAttribute('style') || '';
             t.setAttribute('style', style + ';border-collapse:collapse;border-spacing:0;width:100%;table-layout:fixed;');
         });
-        root.querySelectorAll('.milkdown-table-block th, .milkdown-table-block td').forEach(c => {
+        root.querySelectorAll('.milkdown-table-block th, .milkdown-table-block td, .sn-html-block th, .sn-html-block td').forEach(c => {
             let s = c.getAttribute('style') || '';
             c.setAttribute('style', s + ';word-break:break-all;');
         });
@@ -161,6 +175,69 @@
         root.querySelectorAll('li > p').forEach(p => {
             if(!p.querySelector('div, p, ul, ol, table, pre, blockquote, hr')) Unwrap(p);
         });
+    }
+
+    // Mermaid SVG -> PNG dataURL。Word(.docx) 转换器不支持内联 <svg>，会直接丢掉图形；
+    // 导出 Word 前把图表栅格化为图片，HTML/PDF 仍保留矢量 SVG。
+    async function SvgToPngDataUrl(svg){
+        const vb = String(svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+        let w = (vb.length === 4 && isFinite(vb[2]) && vb[2] > 0) ? vb[2] : 0;
+        let h = (vb.length === 4 && isFinite(vb[3]) && vb[3] > 0) ? vb[3] : 0;
+        if(!w || !h){
+            const rect = svg.getBoundingClientRect();
+            w = rect.width || 800;
+            h = rect.height || 600;
+        }
+        // 限制画布尺寸，避免超大图表生成过大的 Word 文件
+        let scale = 2;
+        const maxDim = 2048;
+        if(w * scale > maxDim || h * scale > maxDim){
+            scale = Math.min(maxDim / w, maxDim / h, 1);
+        }
+        const clone = svg.cloneNode(true);
+        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+        clone.setAttribute('width', String(w));
+        clone.setAttribute('height', String(h));
+        try{ clone.style.maxWidth = ''; }catch(e){}
+        const text = new XMLSerializer().serializeToString(clone);
+        const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(text);
+        const img = new Image();
+        await new Promise(function(resolve, reject){
+            img.onload = resolve;
+            img.onerror = function(){ reject(new Error('SVG 转图片失败')); };
+            img.src = url;
+        });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
+        const ctx = canvas.getContext('2d');
+        if(!ctx){ throw new Error('Canvas 不可用'); }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, w, h);
+        return { dataUrl: canvas.toDataURL('image/png'), width: Math.round(w), height: Math.round(h) };
+    }
+
+    async function ConvertMermaidForDoc(root){
+        const svgs = Array.prototype.slice.call(root.querySelectorAll('.sn-mermaid-preview svg'));
+        for(let i = 0; i < svgs.length; i++){
+            const svg = svgs[i];
+            try{
+                const png = await SvgToPngDataUrl(svg);
+                const img = document.createElement('img');
+                img.setAttribute('src', png.dataUrl);
+                img.setAttribute('width', String(png.width));
+                img.setAttribute('height', String(png.height));
+                img.setAttribute('alt', 'Mermaid 图表');
+                img.setAttribute('style', 'max-width:100%;height:auto;');
+                if(svg.parentNode){ svg.parentNode.replaceChild(img, svg); }
+            }catch(e){
+                // 单张图转换失败时保留原 SVG，不阻断导出
+                console.warn('[md-export] Mermaid 图表转图片失败', e);
+            }
+        }
     }
 
     // 图片内嵌：data: 保留；blob: 现实化为 dataURL；file:/// 与相对路径批量走主进程转 base64
@@ -270,6 +347,8 @@
             try{ host._crepe.destroy(); }catch(e){}
             host.remove();
             host = null;
+            // Word 不支持内联 SVG：先把 Mermaid 图表栅格化为 PNG 图片
+            if(format === 'doc'){ await ConvertMermaidForDoc(cloned); }
             await ProcessImages(cloned);
             // 只有当文档实际包含数学公式(.katex)时才内嵌 KaTeX 字体，否则不内嵌
             let hasMath = !!(cloned && cloned.querySelector('.katex'));

@@ -122,8 +122,15 @@ function RestoreMdPos(pos){
     if(!view || !view.state || !pm){ return; }
     const key = MdPosNormalize(pos.anchor || "").substring(0, 12);
     let placed = false;
+    // 文本光标位于原始 HTML（块级 HTML / 行内 img）内：切到 md 后选中对应原子节点
+    if(pos.html){
+        const htmlNode = FindMdHtmlNode(view, pos.html);
+        if(htmlNode){
+            placed = SelectNodeAt(view, htmlNode.pos);
+        }
+    }
     // 表格内光标：优先按单元格定位，避免整行文字匹配落到别的单元格
-    if(pos.table){
+    if(!placed && pos.table){
         const blocks = FindMdTableBlocks(view, pos);
         const block = PickNearestBlock(view, blocks, root, pos);
         if(block){

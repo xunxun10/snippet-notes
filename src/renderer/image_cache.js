@@ -82,10 +82,29 @@ function InitImageSelection(){
 }
 
 // 同步把 md 中已缓存的 blob 链接替换为持久链接
+// 同时处理 Markdown 图片语法与 raw HTML <img src="blob:...">（块级 HTML / 行内图片）
+const HTML_IMG_BLOB_RE = /(<img\b[^>]*?\bsrc\s*=\s*)(["'])(blob:[^"']+)\2/gi;
+
 function RealizeCacheOnString(md){
     if(!md) return md;
-    return md.replace(/!\[([^\]]*)\]\((blob:[^)\s]+)\)/g, (all, alt, url)=>{
+    let out = md.replace(/!\[([^\]]*)\]\((blob:[^)\s]+)\)/g, (all, alt, url)=>{
         return g_blobCache.has(url) ? ('![' + alt + '](' + g_blobCache.get(url) + ')') : all;
+    });
+    out = out.replace(HTML_IMG_BLOB_RE, (all, pre, quote, url)=>{
+        return g_blobCache.has(url) ? (pre + quote + g_blobCache.get(url) + quote) : all;
+    });
+    return out;
+}
+
+// 发起单个 blob 链接的现实化（已缓存/处理中则跳过）
+function EnsureBlobRealized(url){
+    if(!url || g_blobCache.has(url) || g_pendingImgs.has(url)) return;
+    RealizeOneBlob(url).then(final=>{
+        if(!g_blobCache.has(url)) g_blobCache.set(url, final);
+        OnImageCacheUpdated();
+    }).catch(()=>{
+        if(!g_blobCache.has(url)) g_blobCache.set(url, '');
+        OnImageCacheUpdated();
     });
 }
 
@@ -139,18 +158,16 @@ function RealizeOneBlob(blobUrl){
 function RealizeBlobLinks(md){
     if(GetFileReadonly()) return md;   // 只读模式不处理
     let out = RealizeCacheOnString(md);
-    // 收集未处理的 blob 链接并发起异步现实化
+    // 收集未处理的 blob 链接并发起异步现实化（Markdown 图片语法 + raw HTML img）
     if(/\]\((blob:[^)\s]+)\)/.test(md)){
         md.replace(/!\[([^\]]*)\]\((blob:[^)\s]+)\)/g, (all, alt, url)=>{
-            if(!g_blobCache.has(url) && !g_pendingImgs.has(url)){
-                RealizeOneBlob(url).then(final=>{
-                    if(!g_blobCache.has(url)) g_blobCache.set(url, final);
-                    OnImageCacheUpdated();
-                }).catch(()=>{
-                    if(!g_blobCache.has(url)) g_blobCache.set(url, '');
-                    OnImageCacheUpdated();
-                });
-            }
+            EnsureBlobRealized(url);
+            return all;
+        });
+    }
+    if(/<img\b[^>]*?\bsrc\s*=\s*["']blob:/i.test(md)){
+        md.replace(HTML_IMG_BLOB_RE, (all, pre, quote, url)=>{
+            EnsureBlobRealized(url);
             return all;
         });
     }

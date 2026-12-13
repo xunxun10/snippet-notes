@@ -260,18 +260,42 @@
             .replace(/'/g, '&#39;');
     }
 
+    // 源码编辑弹框的可见行数：按窗口高度尽量铺满（预留标题、标签、按钮与外边距）
+    function GetSourcePromptRows(){
+        const avail = window.innerHeight - 320;
+        return Math.max(14, Math.min(60, Math.floor(avail / 18)));
+    }
+
     // 复用全局确认框做小型表单输入（应用内没有独立 Prompt）
     function ShowPrompt(title, fields, onOk){
+        // 源码类弹框（HTML / Mermaid）内容多，尽量铺满窗口，方便编辑长文本
+        const codeMode = fields.some(function(f){ return f.type === 'textarea' && f.lineNumbers; });
+        const codeRows = GetSourcePromptRows();
+        const width = codeMode ? Math.max(640, Math.min(1200, window.innerWidth - 180)) : 480;
         let html = '<div class="md-prompt-form">';
         fields.forEach(function(f){
             html += '<div class="md-prompt-row">';
             html += '<label for="' + f.id + '">' + EscapeHtml(f.label) + '</label>';
-            html += '<input class="form-control" type="' + (f.type || 'text') + '" id="' + f.id + '"';
-            html += ' value="' + EscapeHtml(f.value || '') + '"';
-            if(f.placeholder){ html += ' placeholder="' + EscapeHtml(f.placeholder) + '"'; }
-            if(f.min != null){ html += ' min="' + f.min + '"'; }
-            if(f.max != null){ html += ' max="' + f.max + '"'; }
-            html += '>';
+            if(f.type === 'textarea'){
+                const lineNumbers = !!f.lineNumbers;
+                if(lineNumbers){ html += '<div class="md-prompt-code">'; }
+                html += '<textarea class="form-control md-prompt-textarea" id="' + f.id + '"';
+                html += ' rows="' + (lineNumbers ? codeRows : (f.rows || 8)) + '"';
+                if(lineNumbers){ html += ' wrap="off"'; }
+                if(f.placeholder){ html += ' placeholder="' + EscapeHtml(f.placeholder) + '"'; }
+                html += ' spellcheck="false">' + EscapeHtml(f.value || '') + '</textarea>';
+                if(lineNumbers){
+                    html += '<div class="md-prompt-linenos" aria-hidden="true"><pre></pre></div>';
+                    html += '</div>';
+                }
+            }else{
+                html += '<input class="form-control" type="' + (f.type || 'text') + '" id="' + f.id + '"';
+                html += ' value="' + EscapeHtml(f.value || '') + '"';
+                if(f.placeholder){ html += ' placeholder="' + EscapeHtml(f.placeholder) + '"'; }
+                if(f.min != null){ html += ' min="' + f.min + '"'; }
+                if(f.max != null){ html += ' max="' + f.max + '"'; }
+                html += '>';
+            }
             html += '</div>';
         });
         html += '</div>';
@@ -284,13 +308,17 @@
             });
             $('#my-confirm').modal('hide');
             onOk(values);
-        }, null, null, title, 480, null);
+        }, null, null, title, width, null);
 
         setTimeout(function(){
             const first = fields[0];
             if(first){ $('#' + first.id).focus().select(); }
-            // 表单内按 Enter 直接确认
+            // 单行输入框内按 Enter 直接确认；多行文本保留换行
             fields.forEach(function(f){
+                if(f.type === 'textarea'){
+                    if(f.lineNumbers){ InitPromptLineNumbers(f.id); }
+                    return;
+                }
                 $('#' + f.id).on('keydown', function(e){
                     if(e.keyCode === 13){
                         e.preventDefault();
@@ -299,6 +327,31 @@
                 });
             });
         }, 300);
+    }
+
+    // 多行源码输入框的行号列：显示行号并跟随纵向滚动（不支持自动折行）
+    function InitPromptLineNumbers(id){
+        const ta = document.getElementById(id);
+        if(!ta){ return; }
+        const wrap = ta.closest('.md-prompt-code');
+        const gutter = wrap ? wrap.querySelector('.md-prompt-linenos') : null;
+        const pre = gutter ? gutter.querySelector('pre') : null;
+        if(!gutter || !pre){ return; }
+        function refresh(){
+            const lines = String(ta.value || '').split('\n').length;
+            const nums = [];
+            for(let i = 1; i <= lines; i++){ nums.push(i); }
+            pre.textContent = nums.join('\n');
+            // 行号列宽度随位数变化；行号列占据输入框左侧留白，输入框不会压到行号下方
+            // （横向滚动时文字也不会滑进行号列）
+            const width = Math.max(34, String(lines).length * 9 + 16);
+            gutter.style.width = width + 'px';
+            wrap.style.paddingLeft = width + 'px';
+            gutter.scrollTop = ta.scrollTop;
+        }
+        ta.addEventListener('input', refresh);
+        ta.addEventListener('scroll', function(){ gutter.scrollTop = ta.scrollTop; });
+        refresh();
     }
 
     function InsertTableCustom(){
@@ -377,8 +430,84 @@
         });
     }
 
-    function BuildItems(){
+    // ===== 块级 HTML / 行内 HTML 图片 / Mermaid 图表：源码编辑 =====
+    const SOURCE_NODE_META = {
+        html_block: {
+            title: '编辑 HTML 源码',
+            menu: '编辑 HTML 源码…',
+            label: '原始 HTML（保存时写入 Markdown，留空将删除该节点）',
+        },
+        html_img: {
+            title: '编辑 HTML 源码',
+            menu: '编辑 HTML 源码…',
+            label: '原始 HTML（保存时写入 Markdown，留空将删除该节点）',
+        },
+        mermaid_block: {
+            title: '编辑 Mermaid 源码',
+            menu: '编辑 Mermaid 源码…',
+            label: 'Mermaid 代码（保存时写入 Markdown，留空将删除该图表）',
+        },
+    };
+    const SOURCE_NODE_NAMES = Object.keys(SOURCE_NODE_META);
+    const SOURCE_SELECTOR = '[data-type="sn-html-block"], [data-type="sn-html-img"], [data-type="sn-mermaid-block"]';
+
+    // 找出当前选区或右键位置对应的源码原子节点
+    function FindSourceNodeAt(view, e){
+        if(!view){ return null; }
+        const sel = view.state.selection;
+        const selNode = sel.node;
+        if(selNode && SOURCE_NODE_NAMES.indexOf(selNode.type.name) >= 0){
+            return { pos: sel.from, node: selNode };
+        }
+        let el = null;
+        if(e && e.target && e.target.closest){
+            el = e.target.closest(SOURCE_SELECTOR);
+        }
+        if(!el || !view.dom.contains(el)){ return null; }
+        let pos = -1;
+        try{ pos = view.posAtDOM(el, 0); }catch(err){ pos = -1; }
+        if(pos < 0){ return null; }
+        const node = view.state.doc.nodeAt(pos);
+        if(!node || SOURCE_NODE_NAMES.indexOf(node.type.name) < 0){ return null; }
+        return { pos: pos, node: node };
+    }
+
+    function EditSourceNode(target){
+        if(!target || !IsEditable()){ return; }
+        const meta = SOURCE_NODE_META[target.node.type.name];
+        if(!meta){ return; }
+        ShowPrompt(meta.title, [
+            {
+                id: 'md-source-src',
+                label: meta.label,
+                type: 'textarea',
+                rows: 12,
+                lineNumbers: true,
+                value: target.node.attrs.value || '',
+            },
+        ], function(values){
+            const view = GetView();
+            if(!view){ return; }
+            // 弹框期间文档可能已变化，按位置重新取节点并校验类型
+            const node = view.state.doc.nodeAt(target.pos);
+            if(!node || SOURCE_NODE_NAMES.indexOf(node.type.name) < 0){ return; }
+            const value = String(values['md-source-src'] == null ? '' : values['md-source-src']);
+            let tr = view.state.tr;
+            if(!value.trim()){
+                tr = tr.delete(target.pos, target.pos + node.nodeSize);
+            }else{
+                tr = tr.setNodeMarkup(target.pos, undefined, Object.assign({}, node.attrs, { value: value }));
+            }
+            view.dispatch(tr);
+            FocusView(view);
+        });
+    }
+
+    function BuildItems(e){
         const readonly = !IsEditable();
+        // 光标/右键落在块级 HTML、行内 HTML 图片或 Mermaid 图表上时，提供源码编辑入口
+        const sourceTarget = FindSourceNodeAt(GetView(), e);
+        const sourceMeta = sourceTarget ? SOURCE_NODE_META[sourceTarget.node.type.name] : null;
 
         function tableItem(label, rows, cols){
             return {
@@ -473,6 +602,12 @@
                 disabled: readonly,
                 callback: function(){ InsertHr(); },
             },
+            ...(sourceTarget && sourceMeta ? {
+                editSource: {
+                    name: sourceMeta.menu,
+                    callback: function(){ EditSourceNode(sourceTarget); },
+                },
+            } : {}),
             sep2: { type: 'cm_seperator' },
             switchText: {
                 name: '切换为文本编辑模式',
@@ -513,7 +648,7 @@
                         },
                     };
                 }
-                return { items: BuildItems() };
+                return { items: BuildItems(e) };
             },
         });
 
@@ -535,6 +670,26 @@
             },
         });
 
+        // 双击块级 HTML / 行内 HTML 图片 / Mermaid 图表：直接打开源码编辑弹框（与右键“编辑源码…”一致）
+        $(document).on('dblclick.md-context-source', MENU_SELECTOR, function(e){
+            if(!md_editor_state.shown || !IsEditable()){ return; }
+            const el = (e.target && e.target.closest)
+                ? e.target.closest(SOURCE_SELECTOR)
+                : null;
+            if(!el || !this.contains(el)){ return; }
+            const view = GetView();
+            if(!view){ return; }
+            let pos = -1;
+            try{ pos = view.posAtDOM(el, 0); }catch(err){ pos = -1; }
+            if(pos < 0){ return; }
+            const node = view.state.doc.nodeAt(pos);
+            if(!node || SOURCE_NODE_NAMES.indexOf(node.type.name) < 0){ return; }
+            e.preventDefault();
+            e.stopPropagation();
+            if(window.SelectNodeAt){ SelectNodeAt(view, pos); }
+            EditSourceNode({ pos: pos, node: node });
+        });
+
         // F1 打开快捷键提示（仅 md 编辑器显示时）
         $(document).on('keydown.md-context-shortcuts', function(e){
             if(e.keyCode !== 112 || !md_editor_state.shown){ return; }
@@ -543,6 +698,16 @@
             OpenShortcuts();
         });
     }
+
+    // 供 Mermaid NodeView 的“编辑源码”按钮调用
+    window.MdSourceEdit = {
+        editMermaid: function(view, pos){
+            if(!view){ return; }
+            const node = view.state.doc.nodeAt(pos);
+            if(!node || node.type.name !== 'mermaid_block'){ return; }
+            EditSourceNode({ pos: pos, node: node });
+        },
+    };
 
     $(Init);
 })();

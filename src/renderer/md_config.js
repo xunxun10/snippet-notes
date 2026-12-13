@@ -23,7 +23,7 @@ function ShowMdConfigModal(){
     $("#md-cfg-strong").val(g_md_config.strong);
     $("#md-cfg-latex").prop('checked', g_md_config.latex);
     $("#md-cfg-toc").prop('checked', g_md_config.toc);
-    $("#md-cfg-escape").prop('checked', g_md_config.escape_chars);
+    $("#md-cfg-escape-underscore").prop('checked', g_md_config.escape_inner_underscore);
     // 图片存储方式
     if(g_md_config.img_store === 'local'){
         $("#md-cfg-img-local").prop('checked', true);
@@ -53,7 +53,7 @@ function SaveMdConfig(){
     g_md_config.strong = $("#md-cfg-strong").val();
     g_md_config.latex = $("#md-cfg-latex").prop('checked');
     g_md_config.toc = $("#md-cfg-toc").prop('checked');
-    g_md_config.escape_chars = $("#md-cfg-escape").prop('checked');
+    g_md_config.escape_inner_underscore = $("#md-cfg-escape-underscore").prop('checked');
     g_md_config.img_store = $("#md-cfg-img-local").prop('checked') ? 'local' : 'base64';
     g_md_config.img_dir_rule = ($("#md-cfg-img-dir").val() || '').trim() || 'images/{mdname}';
     g_md_config.img_remote = $("#md-cfg-img-remote").prop('checked');

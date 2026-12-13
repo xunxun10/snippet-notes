@@ -13,9 +13,17 @@
     <script type="text/javascript" src="./lib/contextmenu/jquery.ui.position.js"></script>
     <script type="text/javascript" src="./lib/bootstrap/js/bootstrap.min.js"></script>
 
+    <!-- Mermaid 流程图渲染库（离线内置，暴露 window.mermaid）。
+         体积较大，使用 defer 避免阻塞首屏解析；在 DOMContentLoaded 前执行，
+         md 编辑器打开时（含启动参数自动打开 md）已可用。 -->
+    <script type="text/javascript" src="lib/mermaid/mermaid.min.js" defer></script>
     <!-- 注意：lib/milkdown/milkdown.min.js 内已打补丁：为 Crepe 代码块启用 CodeMirror lineWrapping（自动换行），
          并为右键菜单暴露 getEditorView / runMilkdownCommand（调用 Milkdown 自带插入、格式命令） -->
     <script type="text/javascript" src="lib/milkdown/milkdown.min.js"></script>
+    <!-- 块级 HTML 扩展：依赖 milkdown.min.js 末尾暴露的 MilkdownExt（见 lib/milkdown/milkdown-html.js） -->
+    <script type="text/javascript" src="lib/milkdown/milkdown-html.js"></script>
+    <!-- Mermaid 扩展：依赖 milkdown.min.js 的 MilkdownExt 与 lib/mermaid/mermaid.min.js -->
+    <script type="text/javascript" src="./src/renderer/md_mermaid.js"></script>
 
     <script type="text/javascript" src="lib/mark/jquery.mark.js"></script>
     <script type="text/javascript" src="lib/diff/diff.js"></script>
@@ -190,7 +198,7 @@
                             <label class="md-cfg-check-label"><input type="checkbox" id="md-cfg-toc"> 显示目录（TOC）</label>
                         </div>
                         <div class="md-cfg-row">
-                            <label class="md-cfg-check-label"><input type="checkbox" id="md-cfg-escape"> 自动转义 _ * 等符号</label>
+                            <label class="md-cfg-check-label" title="默认关闭：snake_case 这类词内下划线保持原样；打开后所有 _ 都加反斜杠。文本中的 * 与词边界上的 _ 为保证语义始终转义"><input type="checkbox" id="md-cfg-escape-underscore"> 词内下划线也自动转义（如 snake\_case）</label>
                         </div>
                     </div>
                     <div class="md-cfg-title md-cfg-title-gap">图片</div>

@@ -302,6 +302,154 @@ function FindSourceLine(val, anchor, estChar, estLine){
     return null;
 }
 
+// ================= 原始 HTML 节点（块级 HTML / 行内 <img>）位置 =================
+// 与 lib/milkdown/milkdown-html.js 的块级标签保持一致（允许引用块前缀）
+const MD_HTML_TYPE6_RE = /^\s*(?:>\s*)*<(p|div|center|table|hr)(?=[\s/>]|$)/i;
+const MD_HTML_IMG_START_RE = /^\s*(?:>\s*)*<img(?=[\s/>]|$)/i;
+const MD_HTML_IMG_RE = /<img\b[^>]*>/gi;
+// 判断源码行是否为空行（引用块内的空行为只剩 > 的行）
+function MdHtmlBlankLine(line){
+    return !String(line == null ? '' : line).replace(/^\s*(?:>\s*)+/, '').trim();
+}
+// 向上/向下找到 HTML 块或普通段落所在的连续非空行区域
+function MdHtmlRegionStart(lines, lineIndex){
+    let start = lineIndex;
+    while(start > 0 && !MdHtmlBlankLine(lines[start - 1])){ start--; }
+    return start;
+}
+function MdHtmlRegionEnd(lines, start){
+    let end = start;
+    while(end + 1 < lines.length && !MdHtmlBlankLine(lines[end + 1])){ end++; }
+    return end;
+}
+// 取原始 HTML 片段的首行，用于在源码中定位
+function MdHtmlFirstLine(value){
+    return String(value == null ? '' : value).split("\n")[0].trim();
+}
+// 在源码中查找原始 HTML 片段所在行与行内起始列；优先取离预估行最近的一处
+function FindHtmlSourceSpan(val, raw, estLine){
+    const first = MdHtmlFirstLine(raw);
+    if(first.length < 2){ return null; }
+    const lines = String(val == null ? '' : val).split("\n");
+    let best = null, bestDist = Infinity;
+    for(let i = 0; i < lines.length; i++){
+        const col = lines[i].indexOf(first);
+        if(col < 0){ continue; }
+        const dist = (estLine == null) ? i : Math.abs(i - estLine);
+        if(dist < bestDist){
+            bestDist = dist;
+            best = { lineIndex: i, rawCol: col, line: lines[i] };
+        }
+    }
+    return best;
+}
+// 当前选区是否正好选中了原始 HTML 原子节点
+function MdSelectedHtmlAtom(sel){
+    if(!sel || !sel.node){ return null; }
+    const name = sel.node.type.name;
+    return (name === "html_block" || name === "html_img") ? sel.node : null;
+}
+// 按文档位置估算源码行号（不依赖滚动比例，适合整篇内容一屏显示的情况）
+function MdDocEstLine(view, docPos, srcVal){
+    const lines = String(srcVal || "").split("\n");
+    const size = (view && view.state && view.state.doc) ? view.state.doc.content.size : 0;
+    if(size <= 0 || lines.length <= 1){ return 0; }
+    const ratio = Math.max(0, Math.min(1, docPos / size));
+    return Math.round(ratio * (lines.length - 1));
+}
+// 文本模式光标所在行对应的原始 HTML：块级 HTML 整块，或行内的 <img> 标签
+// 返回 { kind, raw, lineIndex, rawCol, totalLines }，找不到时返回 null
+function FindTextHtmlTarget(val, idx, lineIndex){
+    const lines = String(val == null ? '' : val).split("\n");
+    const line = lines[lineIndex];
+    if(line == null){ return null; }
+    let lineStart = 0;
+    for(let i = 0; i < lineIndex; i++){ lineStart += lines[i].length + 1; }
+    const rawCol = Math.max(0, idx - lineStart);
+    // 判断当前行属于块级 HTML 还是普通段落：type6 标签可直接打断段落，img 独占一行才算块
+    let blockStart = -1;
+    if(MD_HTML_TYPE6_RE.test(line)){
+        blockStart = lineIndex;
+    }else{
+        const start = MdHtmlRegionStart(lines, lineIndex);
+        const startLine = lines[start] || "";
+        if(MD_HTML_TYPE6_RE.test(startLine)){
+            blockStart = start;
+        }else if(MD_HTML_IMG_START_RE.test(startLine)){
+            const m = /<img\b[^>]*>/i.exec(startLine);
+            const rest = m ? startLine.slice(m.index + m[0].length) : "";
+            // 图片行后面还有文字时，多半是段落内的行内图片
+            if(m && !rest.trim()){ blockStart = start; }
+        }
+    }
+    if(blockStart >= 0){
+        const end = MdHtmlRegionEnd(lines, blockStart);
+        return {
+            kind: "html_block",
+            raw: lines.slice(blockStart, end + 1).join("\n"),
+            lineIndex: blockStart,
+            totalLines: lines.length,
+        };
+    }
+    // 行内 <img>：光标落在标签内部或紧邻标签时，切回 md 后选中该图片原子节点
+    if(/<img\b/i.test(line)){
+        MD_HTML_IMG_RE.lastIndex = 0;
+        let m, best = null, bestDist = Infinity;
+        while((m = MD_HTML_IMG_RE.exec(line))){
+            const a = m.index, b = a + m[0].length;
+            const dist = rawCol < a ? (a - rawCol) : (rawCol > b ? (rawCol - b) : 0);
+            if(dist < bestDist){
+                bestDist = dist;
+                best = { kind: "html_img", raw: m[0], lineIndex: lineIndex, rawCol: a, totalLines: lines.length };
+            }
+        }
+        if(best && bestDist <= 2){ return best; }
+    }
+    return null;
+}
+// 在 md 文档中查找与文本光标处 HTML 片段对应的原子节点
+function FindMdHtmlNode(view, info){
+    if(!view || !info || !info.raw){ return null; }
+    const wantName = info.kind === "html_img" ? "html_img" : "html_block";
+    const want = MdPosNormalize(info.raw);
+    if(want.length < 2){ return null; }
+    const size = view.state.doc.content.size;
+    const totalLines = Math.max(1, info.totalLines || 1);
+    const wantRatio = Math.max(0, Math.min(1, (info.lineIndex || 0) / Math.max(1, totalLines - 1)));
+    let best = null, bestDist = Infinity;
+    view.state.doc.descendants(function(node, nodePos){
+        if(node.type.name !== wantName){ return; }
+        const raw = String((node.attrs && node.attrs.value) || "");
+        const norm = MdPosNormalize(raw);
+        if(norm !== want && norm.indexOf(want) < 0 && want.indexOf(norm) < 0){ return; }
+        // 同一片段可能出现多次：按源码行比例选择位置最接近的节点
+        const ratio = size > 0 ? nodePos / size : 0;
+        const dist = Math.abs(ratio - wantRatio);
+        if(dist < bestDist){
+            bestDist = dist;
+            best = { node: node, pos: nodePos };
+        }
+    });
+    return best;
+}
+
+// 选中 md 文档中指定位置的原子节点（优先使用 Milkdown 暴露的 NodeSelection）
+function SelectNodeAt(view, nodePos){
+    if(!view || !view.state){ return false; }
+    const ext = (typeof globalThis !== "undefined") ? globalThis.MilkdownExt : null;
+    const NodeSel = ext && ext.NodeSelection;
+    try{
+        const tr = NodeSel
+            ? view.state.tr.setSelection(NodeSel.create(view.state.doc, nodePos))
+            : view.state.tr.setSelection(view.state.selection.constructor.near(view.state.doc.resolve(nodePos)));
+        view.dispatch(tr.scrollIntoView());
+        view.focus();
+        return true;
+    }catch(e){
+        return false;
+    }
+}
+
 // 捕获文本编辑器当前位置：光标在可视区内时精确到行内字符，否则以可视区行锚点为准
 function CaptureTextPos(){
     const pos = { anchor: "", col: 0, ratio: 0, yFrac: 0.5, lineIndex: null, fromText: true };
@@ -368,6 +516,10 @@ function CaptureTextPos(){
                     };
                 }
             }
+        }
+        // 光标在原始 HTML（块级 HTML / 行内 img）所在行：记录片段，切到 md 时选中对应节点
+        if(!inCode){
+            pos.html = FindTextHtmlTarget(val, idx >= 0 ? idx : anchorIdx, pos.lineIndex);
         }
     }
     return pos;
@@ -480,6 +632,24 @@ function CaptureMdPos(){
     if(val){
         pos.lineIndex = Math.round(pos.ratio * (val.split("\n").length - 1));
     }
+    // 选中原始 HTML 原子节点时没有文本块锚点，按源码中的 HTML 片段定位
+    const htmlAtom = MdSelectedHtmlAtom(sel);
+    if(htmlAtom && val){
+        const raw = String((htmlAtom.attrs && htmlAtom.attrs.value) || "");
+        const span = FindHtmlSourceSpan(val, raw, MdDocEstLine(view, target, val));
+        if(span){
+            pos.anchor = MdStripInline(span.line).trim().substring(0, 60);
+            pos.col = 0;
+            pos.lineIndex = span.lineIndex;
+            pos.html = {
+                kind: htmlAtom.type.name,
+                raw: raw,
+                rawCol: span.rawCol,
+                first: MdHtmlFirstLine(raw),
+                lineIndex: span.lineIndex,
+            };
+        }
+    }
     return pos;
 }
 // 切回文本模式后，恢复到md编辑器对应位置（同一行内字符 + 相同纵向相对位置）
@@ -490,8 +660,18 @@ function RestoreTextPos(pos){
     const val = ta.value || "";
     const est = pos.ratio > 0 ? Math.round(pos.ratio * val.length) : null;
     let target = null;
+    // 原始 HTML 节点：直接定位到源码中该 HTML 片段的起始位置
+    if(pos.html){
+        const found = FindSourceLine(val, pos.html.first || pos.anchor, est, pos.html.lineIndex);
+        if(found){
+            const col = (pos.html.first && found.line.indexOf(pos.html.first) >= 0)
+                ? found.line.indexOf(pos.html.first)
+                : Math.max(0, pos.html.rawCol | 0);
+            target = { idx: Math.min(val.length, found.start + col) };
+        }
+    }
     // 表格内光标：按源码表格的行/单元格结构定位，避免整行文字匹配把光标放到别的单元格
-    if(pos.table){
+    if(!target && pos.table){
         const table = FindSourceTable(val, pos.table.tableKey, pos.lineIndex);
         if(table){
             const lines = table.lines;

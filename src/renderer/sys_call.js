@@ -159,6 +159,10 @@ if(typeof window.electronAPI != 'undefined'){
                     for(let k in g_md_config){
                         if(v[k] !== undefined){ g_md_config[k] = v[k]; }
                     }
+                    // 兼容旧配置键 escape_chars（旧语义：是否转义 _ *），迁移为新的“词内下划线也转义”
+                    if(v.escape_chars !== undefined && v.escape_inner_underscore === undefined){
+                        g_md_config.escape_inner_underscore = (v.escape_chars === true);
+                    }
                 }
                 SyncMdCfgGlobal();
                 ApplyMdConfigUI();

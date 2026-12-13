@@ -1,0 +1,68 @@
+# 第三方组件许可声明（Mermaid）
+
+本目录下的 `mermaid.min.js` 由 Mermaid **10.9.5** 官方 npm 包
+（https://www.npmjs.com/package/mermaid）中的 `dist/mermaid.min.js` 直接复制而来。
+Mermaid 本体采用 **MIT** 许可，许可证全文见同目录 `LICENSE`。
+
+`mermaid.min.js` 是包含依赖的完整 UMD 产物，其中还打包了下列主要开源组件。
+除特别注明外，均为宽松许可（MIT / ISC / BSD）：
+
+| 组件 | 许可 |
+| --- | --- |
+| mermaid | MIT |
+| @braintree/sanitize-url | MIT |
+| cytoscape | MIT |
+| cytoscape-cose-bilkent | MIT |
+| d3 | ISC |
+| d3-sankey | BSD-3-Clause |
+| dagre-d3-es | MIT |
+| dayjs | MIT |
+| dompurify | MPL-2.0 OR Apache-2.0 |
+| elkjs | EPL-2.0 OR GPL-3.0-or-later |
+| katex | MIT |
+| khroma | MIT |
+| lodash-es | MIT |
+| mdast-util-from-markdown | MIT |
+| non-layered-tidy-tree-layout | MIT |
+| stylis | MIT |
+| ts-dedent | MIT |
+| uuid | MIT |
+| web-worker | Apache-2.0 |
+
+说明：
+
+- **dompurify**：按 MPL-2.0 或 Apache-2.0 二选一使用。MPL-2.0 全文见
+  https://www.mozilla.org/en-US/MPL/2.0/ ，Apache-2.0 全文见
+  https://www.apache.org/licenses/LICENSE-2.0 。
+- **elkjs**：按 EPL-2.0 或 GPL-3.0-or-later 二选一使用。本项目不主动启用 ELK
+  布局，仅因官方完整产物包含该依赖而随之分发。EPL-2.0 全文见
+  https://www.eclipse.org/legal/epl-2.0/ 。
+- **web-worker**：Apache-2.0。全文见 https://www.apache.org/licenses/LICENSE-2.0 。
+- **KaTeX**：Mermaid 内嵌的 KaTeX 仅用于其图表文本中的数学公式解析；字体资源由
+  Mermaid 产物自身内联或不涉及本项目额外字体文件。
+
+## MIT License 文本
+
+对所有标注为 MIT 的组件，许可全文如下：
+
+The MIT License (MIT)
+
+Copyright (c) 各组件各自的版权所有者
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
