@@ -20,16 +20,15 @@ function ApplyFileReadonlyUI(){
     $("#file-new-btn").toggleClass('disabled', ro);
 }
 
-// 设置文件只读状态并重建当前编辑器（仅文件模式，未打开文件时忽略）
+// 设置文件只读状态并同步当前编辑器（仅文件模式，未打开文件时忽略）
 function SetFileReadonly(v){
     file_data.readonly = !!v;
     if(!file_data.mode) return;
     ApplyFileReadonlyUI();
     if(md_editor_state.shown){
-        // md编辑器需重建以套用只读（隐藏工具栏+禁用编辑）
-        let pos = CaptureMdPos();
-        HideMdEditor();
-        ShowMdEditor(pos);
+        // 不重建编辑器：重建会丢失滚动位置，且 Mermaid/图片异步渲染完成后的
+        // 高度变化还会让恢复的位置再次偏移。直接切换可编辑状态并隐藏编辑浮层。
+        ApplyMdReadonlyState();
     }
 }
 
@@ -41,9 +40,11 @@ function ToggleFileReadonly(){
         MyModal.Confirm("存在未保存的本地文件修改，是否丢弃修改并切换为只读 ？", function(){
             $("#my-confirm").modal('hide');
             // 确定：丢弃全部未保存修改，恢复磁盘内容
+            // 丢弃会重建编辑器，先记录位置，重建后仍恢复到原处
+            let pos = md_editor_state.shown ? CaptureMdPos() : null;
             let had_md = DiscardAllFileMods();
             SetFileReadonly(true);
-            if(had_md){ ShowMdEditor(); }
+            if(had_md){ ShowMdEditor(pos); }
             Info("已丢弃修改并切换为只读");
         }, function(){
             Info("已取消切换为只读");

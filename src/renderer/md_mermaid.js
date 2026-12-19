@@ -16,6 +16,7 @@
         globalThis.MilkdownMermaid = {
             install: function(crepe){ return crepe; },
             whenIdle: function(){ return Promise.resolve(); },
+            syncEditable: function(){},
         };
         return;
     }
@@ -424,6 +425,21 @@
         });
     }
 
+    // ===== 只读状态 =====
+    // 只读切换不重建编辑器，NodeView 的 update 不会触发，这里主动同步“编辑源码”入口
+    function SyncEditable(root, editable){
+        const scope = root || document;
+        if(editable == null){
+            editable = !(typeof GetFileReadonly === 'function' && GetFileReadonly());
+        }
+        const list = scope.querySelectorAll('.sn-mermaid-block');
+        Array.prototype.forEach.call(list, function(dom){
+            dom.classList.toggle('sn-mermaid-readonly', !editable);
+            const edit = dom.querySelector('.sn-mermaid-edit');
+            if(edit){ edit.style.display = editable ? '' : 'none'; }
+        });
+    }
+
     // ===== 安装 =====
     function InstallMermaidSupport(crepe){
         if(!crepe || crepe.__snMermaidInstalled){ return crepe; }
@@ -449,5 +465,6 @@
     globalThis.MilkdownMermaid = {
         install: InstallMermaidSupport,
         whenIdle: WhenIdle,
+        syncEditable: SyncEditable,
     };
 })();

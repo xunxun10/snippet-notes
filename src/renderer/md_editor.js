@@ -159,6 +159,22 @@ function MdPatchByContent(source, next){
 }
 
 
+// 应用文件只读状态：直接切换可编辑性并隐藏工具栏 / 块手柄等编辑浮层。
+// 不重建 Crepe：重建会丢失滚动位置，Mermaid/图片异步渲染完成后高度变化还会二次错位。
+function ApplyMdReadonlyState(){
+    const mdDiv = $("#md-editor");
+    if(!mdDiv.length){ return; }
+    const ro = GetFileReadonly();
+    mdDiv.toggleClass('sn-readonly', ro);
+    if(md_editor_state.shown && md_editor_state.crepe){
+        try{ md_editor_state.crepe.setReadonly(ro); }catch(e){}
+        // Mermaid 的“编辑源码”入口挂在 NodeView 上，只在节点更新时刷新，需要主动同步
+        if(window.MilkdownMermaid && typeof MilkdownMermaid.syncEditable === 'function'){
+            MilkdownMermaid.syncEditable(mdDiv[0], !ro);
+        }
+    }
+}
+
 // milkdown.min.js 在 index.html 中同步加载，md模式下可立即使用
 // restore：位置恢复参数。传CaptureTextPos()结果表示切到md后恢复到文本对应位置；
 // 传'self'表示重建场景（窗口调整等）自动保持当前md编辑器位置；不传则不恢复（内容已变化）
@@ -190,6 +206,8 @@ function ShowMdEditor(restore){
     md_editor_state.serialized = '';
     // 关闭原生拼写检查，避免英文单词下方出现红色波浪线
     mdDiv.attr('spellcheck', 'false');
+    // 只读状态下保留工具栏功能但用 CSS 隐藏，切换编辑模式时无需重建即可恢复
+    mdDiv.toggleClass('sn-readonly', GetFileReadonly());
     md_editor_state.shown = true;
     InitImageSrcFix();   // 编辑器内相对图片路径按当前md文件目录补全
     InitImageSelection(); // 点击图片选中描边高亮
@@ -202,8 +220,9 @@ function ShowMdEditor(restore){
         defaultValue: MdFrontmatterToEditor($("#last-note").val() || ""),
         features: {
             [MilkdownCrepe.Feature.AI]: false,
-            // 只读模式下隐藏工具栏（禁用一切编辑入口）
-            [MilkdownCrepe.Feature.Toolbar]: !GetFileReadonly(),
+            // 工具栏始终创建，只读模式下由 ApplyMdReadonlyState 通过 .sn-readonly 隐藏，
+            // 避免切换只读/编辑时重建编辑器导致滚动位置跳变
+            [MilkdownCrepe.Feature.Toolbar]: true,
             [MilkdownCrepe.Feature.CodeMirror]: true,
             [MilkdownCrepe.Feature.Table]: true,
             [MilkdownCrepe.Feature.Latex]: g_md_config.latex,
@@ -240,10 +259,9 @@ function ShowMdEditor(restore){
         // 直接禁用编辑区自身的原生拼写检查（继承自 mdDiv，双重保险）
         const pmEl = mdDiv[0].querySelector('.ProseMirror');
         if(pmEl){ pmEl.setAttribute('spellcheck', 'false'); }
-        // 只读模式下禁用md编辑器编辑（ProseMirror view editable:false）
-        if(GetFileReadonly()){
-            try{ crepe.setReadonly(true); }catch(e){}
-        }
+        // 只读模式下禁用md编辑器编辑，并同步工具栏/块手柄/Mermaid 编辑入口
+        // （工具栏与块手柄由 .sn-readonly 类隐藏，无需重建编辑器）
+        ApplyMdReadonlyState();
         // 记录原始文本与编辑器首次序列化结果：之后只把用户实际编辑的行合并回原文，
         // 避免仅打开 md 模式就因 remark-stringify 规范化而改写文件。
         if(md_editor_state.crepe === crepe){

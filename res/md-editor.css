@@ -57,6 +57,63 @@
 #md-editor .milkdown .ProseMirror h5,
 #md-editor .milkdown .ProseMirror h6{ margin-top: 8px; }
 
+/* ===== 外部全局样式隔离（Bootstrap 等）=====
+   应用还加载了 Bootstrap 等全局 CSS，标签选择器会直接命中编辑器内容：
+   例如引用块被撑成 17.5px 并加上 5px 灰色左边框，pre 多出边框和颜色，
+   caption/th 被改成左对齐。下面用 :where() 把选择器权重压回标签选择器
+   （0,0,1），因此只会覆盖加载更早的外部规则；Milkdown 自己的样式权重更高，
+   不会被这些重置影响。只重置外部样式特有的属性，保留 HTML 默认表现。 */
+:where(#md-editor .milkdown .ProseMirror) blockquote{
+    font-size: inherit;
+    line-height: inherit;
+    border: 0;
+}
+:where(#md-editor .milkdown .ProseMirror) pre{
+    border: 0;
+    color: inherit;
+    word-break: normal;
+    word-wrap: normal;
+}
+:where(#md-editor .milkdown .ProseMirror) caption{
+    color: inherit;
+    text-align: center;
+}
+:where(#md-editor .milkdown .ProseMirror) th{
+    text-align: center;
+}
+/* 表头 align 属性的表现层优先级低于普通 CSS，需显式还原 */
+:where(#md-editor .milkdown .ProseMirror) th[align="left"]{ text-align: left; }
+:where(#md-editor .milkdown .ProseMirror) th[align="center"]{ text-align: center; }
+:where(#md-editor .milkdown .ProseMirror) th[align="right"]{ text-align: right; }
+:where(#md-editor .milkdown .ProseMirror) dt{
+    font-weight: normal;
+}
+:where(#md-editor .milkdown .ProseMirror) sub,
+:where(#md-editor .milkdown .ProseMirror) sup{
+    position: static;
+    font-size: smaller;
+    line-height: normal;
+}
+:where(#md-editor .milkdown .ProseMirror) sup{ vertical-align: super; }
+:where(#md-editor .milkdown .ProseMirror) sub{ vertical-align: sub; }
+:where(#md-editor .milkdown .ProseMirror) small{
+    font-size: smaller;
+}
+:where(#md-editor .milkdown .ProseMirror) mark{
+    background-color: #ff0;
+}
+:where(#md-editor .milkdown .ProseMirror) kbd{
+    padding: 0;
+    color: inherit;
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+:where(#md-editor .milkdown .ProseMirror) a:hover,
+:where(#md-editor .milkdown .ProseMirror) a:focus{
+    color: var(--crepe-color-primary);
+}
+
 /* 代码块：去除行号列独立底色，消除凸出色块；收紧上下边距 */
 #md-editor .milkdown .milkdown-code-block{
     padding: 4px 16px 8px; /* 上/下边距收紧；工具栏保留文档流，仅压缩其占用空间 */
@@ -229,6 +286,10 @@ body.toc-resizing #md-toc-resizer{
     box-sizing: border-box;
     max-width: 100%;
     overflow-x: auto;
+    /* ProseMirror 全局是 white-space: break-spaces，会把源码里 <div> 与文字之间的
+       换行缩进当成空行，导致渲染后上方多出一行。渲染的 HTML 应走正常空白折叠。 */
+    white-space: normal;
+    line-height: 1.5;
 }
 /* 渲染区域内表格沿用编辑器表格的边框观感 */
 #md-editor .milkdown .ProseMirror .sn-html-block table{
@@ -344,6 +405,13 @@ body.toc-resizing #md-toc-resizer{
 #md-editor .milkdown .ProseMirror .sn-mermaid-block.ProseMirror-selectednode{
     outline: 1px solid #b3d8ff;
     outline-offset: 2px;
+}
+/* 只读模式：编辑器保持原实例不重建，用类隐藏工具栏/块手柄等编辑浮层入口 */
+#md-editor.sn-readonly .milkdown-toolbar,
+#md-editor.sn-readonly .milkdown-block-handle,
+#md-editor.sn-readonly .milkdown-slash-menu,
+#md-editor.sn-readonly .sn-mermaid-edit{
+    display: none !important;
 }
 /* 引用块与有序/无序列表缩进对齐内容区 */
 #md-editor .milkdown .ProseMirror blockquote,
@@ -472,7 +540,10 @@ body.toc-resizing #md-toc-resizer{
     color: #d3a94f;
 }
 .ft-name{
-    display: inline-block;
+    /* 必须保持 inline：若为 inline-block，名称整体是不可拆分的原子盒，
+       超出宽度时会被整段替换成一个“…”，短名称不受影响、长名称只剩省略号。
+       inline 后由 .ft-row 的 text-overflow 在字符边界截断，只省略超出部分。 */
+    display: inline;
     vertical-align: middle;
 }
 .ft-loading,

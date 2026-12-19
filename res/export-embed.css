@@ -93,6 +93,9 @@
     box-sizing: border-box;
     max-width: 100%;
     overflow-x: auto;
+    /* 与编辑器一致：正常空白折叠，避免源码换行/缩进在块内渲染成空行 */
+    white-space: normal;
+    line-height: 1.5;
 }
 .md-export .milkdown .ProseMirror .sn-html-block table{
     border-collapse: collapse;
