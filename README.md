@@ -8,7 +8,7 @@
 <p>专注搜索与速记体验，同时可直接编辑本地 md 文档。</p>
 
 <p>
-  <a href="https://github.com/xunxun10/snippet-notes/releases"><img alt="Version" src="https://img.shields.io/badge/version-0.7.6-blue.svg" /></a>
+  <a href="https://github.com/xunxun10/snippet-notes/releases"><img alt="Version" src="https://img.shields.io/badge/version-0.7.7-blue.svg" /></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green.svg" /></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(UOS%2Fdeepin%20ARM)-lightgrey.svg" />
   <img alt="Electron" src="https://img.shields.io/badge/Electron-22-47848F?logo=electron&logoColor=white" />
