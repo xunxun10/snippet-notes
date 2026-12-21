@@ -41,6 +41,7 @@ function show_help() {
     echo "  incr label  仅生成 dist.files.md5 标签文件"
     echo "  clean     清理 dist 目录下的构建产物"
     echo "  push      将本地多个 commit squash 后推送到远程"
+    echo "  release   读取 package.json 版本号，检查工作区、分支同步和 change_log 后创建并推送 tag，触发 GitHub Actions 自动发布 Release"
     echo "  help      显示此帮助信息"
 }
 
@@ -115,9 +116,21 @@ function incr_version() {
     sed -i "s/\"version\": \"$ver\"/\"version\": \"$new_ver\"/" "$PKG"
     Info "版本号: $ver -> $new_ver"
 
+    # 同步更新 README 中的版本徽章（如 shields.io/badge/version-x.y.z）
+    local readme="$S_DIR/README.md"
+    if [ -f "$readme" ] && grep -qE 'shields\.io/badge/version-[0-9]+\.[0-9]+\.[0-9]+' "$readme"; then
+        sed -i -E "s#(shields\.io/badge/version-)[0-9]+\.[0-9]+\.[0-9]+#\1${new_ver}#g" "$readme"
+        Info "已更新 $readme 版本号"
+    fi
+
     # 在 change_log.txt 末尾追加空行和新版本信息
     local changelog="$S_DIR/change_log.txt"
-    echo "" >> "$changelog"
+    if [ -s "$changelog" ] && [ -n "$(tail -c 1 "$changelog")" ]; then
+        echo "" >> "$changelog"
+    fi
+    if [ -s "$changelog" ] && [ -n "$(tail -n 1 "$changelog")" ]; then
+        echo "" >> "$changelog"
+    fi
     echo "$new_ver" >> "$changelog"
     Info "已更新 $changelog"
     _elapsed $t_start
@@ -211,6 +224,12 @@ function pack(){
         exit 1
     fi
 
+    # 打包前删除 asar 解包目录（如 dist/linux-arm64-unpacked/resources/app.asar.unpacked）
+    if [ -d "$src_dir/resources/app.asar.unpacked" ]; then
+        rm -rf "$src_dir/resources/app.asar.unpacked"
+        Info "已删除 $src_dir/resources/app.asar.unpacked"
+    fi
+
     # 7za 由 electron-builder 依赖（7zip-bin）提供，所有平台统一使用，避免依赖系统 zip 命令
     if [ ! -f "$ZA" ]; then
         Error "未找到 7za（$ZA），请先执行 npm install"
@@ -271,8 +290,12 @@ function incr(){
     # 增量对比
     local new_md5=$(find "./dist/$BUILD_DIR/" -type f | xargs md5sum | sort)
     if [ ! -f "$LABEL_FILE" ]; then
-        Error "标签文件 $LABEL_FILE 不存在，请先用 'incr label' 生成"
-        exit 1
+        Info "标签文件不存在，先生成标签文件: $LABEL_FILE"
+        find "./dist/$BUILD_DIR/" -type f | xargs md5sum | sort > "$LABEL_FILE"
+        CheckOption "生成标签文件失败"
+        Info "已生成标签文件，本次跳过增量包"
+        _elapsed $t_start
+        return 0
     fi
     local old_md5=$(cat "$LABEL_FILE" | sort)
 
@@ -387,6 +410,99 @@ function push(){
     _elapsed $t_start
 }
 
+function release(){
+    local t_start=$(date +%s)
+
+    cd "$S_DIR" || exit 1
+
+    local version=$(grep '"version"' "$PKG" | head -1 | awk -F '"' '{print $4}')
+    if [ -z "$version" ]; then
+        Error "无法读取版本号"
+        exit 1
+    fi
+    if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        Error "版本号格式不支持: $version（期望 x.y.z）"
+        exit 1
+    fi
+    Info "发布版本: $version"
+
+    local dirty
+    dirty=$(git status --porcelain)
+    CheckOption "git status 执行失败"
+    if [ -n "$dirty" ]; then
+        Error "工作区存在未提交的改动，请先提交或清理后再发布"
+        echo "$dirty"
+        exit 1
+    fi
+
+    local branch
+    branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+    CheckOption "获取当前分支失败"
+    if [ "$branch" == "HEAD" ]; then
+        Error "当前处于 detached HEAD 状态，请先切换到分支后再发布"
+        exit 1
+    fi
+    local upstream
+    if ! upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null); then
+        Error "当前分支没有上游分支，请先设置 upstream 并执行 ./dev.sh push"
+        exit 1
+    fi
+    Info "当前分支: $branch（上游: $upstream）"
+    git fetch origin
+    CheckOption "git fetch 失败"
+    local ahead behind
+    ahead=$(git rev-list --count '@{u}..HEAD' 2>/dev/null)
+    CheckOption "统计未推送提交失败"
+    behind=$(git rev-list --count 'HEAD..@{u}' 2>/dev/null)
+    CheckOption "统计远程领先提交失败"
+    if [ "$ahead" -ne 0 ]; then
+        Error "当前分支有 ${ahead} 个未推送提交，请先执行 ./dev.sh push"
+        exit 1
+    fi
+    if [ "$behind" -ne 0 ]; then
+        Error "当前分支落后远程 ${behind} 个提交，请先拉取并同步后再发布"
+        exit 1
+    fi
+
+    local changelog="$S_DIR/change_log.txt"
+    if [ ! -f "$changelog" ]; then
+        Error "未找到变更日志: $changelog"
+        exit 1
+    fi
+    if ! awk -v ver="$version" '{ line=$0; sub(/^[ \t]+/, "", line); sub(/[ \t\r]+$/, "", line); sub(/:$/, "", line); if (line == ver) found=1 } END { exit !found }' "$changelog"; then
+        Error "change_log.txt 中未找到版本 ${version} 的变更记录，请先补充后再发布"
+        exit 1
+    fi
+
+    if git rev-parse -q --verify "refs/tags/$version" >/dev/null 2>&1; then
+        Error "本地已存在 tag: $version"
+        exit 1
+    fi
+    local remote_tag
+    if ! remote_tag=$(git ls-remote --tags origin "refs/tags/$version"); then
+        Error "查询远程 tag 失败，请检查网络或远程仓库配置"
+        exit 1
+    fi
+    if [ -n "$remote_tag" ]; then
+        Error "远程已存在 tag: $version"
+        exit 1
+    fi
+
+    Info "创建 tag: $version"
+    git tag "$version"
+    CheckOption "创建 tag 失败"
+
+    Info "推送 tag 到远程并触发 GitHub Actions 自动发布..."
+    if ! git push origin "refs/tags/$version"; then
+        Error "推送 tag 失败，已删除本地 tag: $version"
+        git tag -d "$version" >/dev/null 2>&1
+        exit 1
+    fi
+
+    Info "已推送 tag ${version}，请前往 GitHub Actions 查看构建和 Release 发布进度"
+    _elapsed $t_start
+}
+
 # ===== 更新 changelog =====
 function chg(){
     local t_start=$(date +%s)
@@ -486,6 +602,9 @@ case "$1" in
         ;;
     push)
         push
+        ;;
+    release)
+        release
         ;;
     help|--help|-h)
         show_help

@@ -1,0 +1,307 @@
+name: Build Release
+
+on:
+  push:
+    tags:
+      - '[0-9]*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # 增量基线版本（写死）：增量包始终基于该版本的标签计算，
+  # 避免自动取上一版本导致用户跨版本更新时遗漏改动。
+  # 若该版本尚未发布（首次使用本流水线），先将其设为当前要发布的版本，
+  # 本次发布会生成并上传标签文件供后续版本使用。
+  INCR_BASE_VERSION: '0.7.7'
+
+jobs:
+  build-windows-x64:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        shell: bash
+        run: npm ci
+
+      - name: Build package
+        shell: bash
+        run: bash dev.sh pack
+
+      - name: Verify sqlite3 prebuilt module
+        shell: bash
+        run: |
+          set -euo pipefail
+          sqlite_node="node_modules/sqlite3/lib/binding/napi-v6-win32-unknown-x64/node_sqlite3.node"
+          if [ ! -f "$sqlite_node" ]; then
+            echo "未找到 sqlite3 预编译模块: $sqlite_node，可能已回退源码编译" >&2
+            find node_modules/sqlite3 -name 'node_sqlite3.node' >&2 || true
+            exit 1
+          fi
+          if [ ! -f dist/win-unpacked/resources/app.asar ]; then
+            echo "未找到打包产物 dist/win-unpacked/resources/app.asar" >&2
+            exit 1
+          fi
+          asar_list_file="${RUNNER_TEMP}/asar-list-win.txt"
+          node_modules/.bin/asar list dist/win-unpacked/resources/app.asar > "$asar_list_file"
+          if ! grep -qE 'napi-v6-win32-unknown-x64[\\/]node_sqlite3\.node' "$asar_list_file"; then
+            echo "打包产物 app.asar 中未找到 sqlite3 预编译模块" >&2
+            exit 1
+          fi
+
+      - name: Refresh incremental label
+        shell: bash
+        run: bash dev.sh incr label
+
+      - name: Get version
+        id: version
+        shell: bash
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-x64-package
+          if-no-files-found: error
+          path: |
+            dist/snippet-notes-win32-x64-${{ steps.version.outputs.version }}.zip
+            dist/snippet-notes-win32-x64-${{ steps.version.outputs.version }}.zip.*
+            dist.files.md5.win.txt
+
+  build-linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Restore incremental label from base release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          label_asset="snippet-notes-linux-arm64.files.md5.txt"
+          base_version="${INCR_BASE_VERSION}"
+          if [ "$base_version" = "${GITHUB_REF_NAME}" ]; then
+            echo "当前 tag 即增量基线版本 ${base_version}，本次仅生成并发布标签文件"
+            exit 0
+          fi
+          tmp_dir="${RUNNER_TEMP}/base-label"
+          rm -rf "$tmp_dir"
+          mkdir -p "$tmp_dir"
+          if ! gh release view "$base_version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "基线版本 ${base_version} 尚未发布，跳过增量基线恢复，本次不生成增量包" >&2
+            exit 0
+          fi
+          if gh release download "$base_version" --repo "$GITHUB_REPOSITORY" --pattern "$label_asset" --dir "$tmp_dir" --clobber; then
+            cp "$tmp_dir/$label_asset" dist.files.md5.txt
+            echo "已从 Release ${base_version} 恢复增量标签"
+          else
+            echo "Release ${base_version} 中没有 ${label_asset}，跳过增量基线恢复，本次不生成增量包" >&2
+          fi
+
+      - name: Build package
+        run: bash dev.sh pack
+
+      - name: Check sqlite3 prebuilt compatibility
+        run: |
+          set -euo pipefail
+          sqlite_node="node_modules/sqlite3/lib/binding/napi-v6-linux-glibc-arm64/node_sqlite3.node"
+          if [ ! -f "$sqlite_node" ]; then
+            echo "未找到 sqlite3 预编译模块: $sqlite_node，可能已回退源码编译" >&2
+            find node_modules/sqlite3 -name 'node_sqlite3.node' >&2 || true
+            exit 1
+          fi
+          if [ -f node_modules/sqlite3/build/Release/node_sqlite3.node ]; then
+            echo "检测到 sqlite3 源码编译产物 build/Release/node_sqlite3.node，预期应使用预编译模块" >&2
+            exit 1
+          fi
+          if [ ! -f dist/linux-arm64-unpacked/resources/app.asar ]; then
+            echo "未找到打包产物 dist/linux-arm64-unpacked/resources/app.asar" >&2
+            exit 1
+          fi
+          asar_list_file="${RUNNER_TEMP}/asar-list.txt"
+          node_modules/.bin/asar list dist/linux-arm64-unpacked/resources/app.asar > "$asar_list_file"
+          if ! grep -qE 'napi-v6-linux-glibc-arm64[\\/]node_sqlite3\.node' "$asar_list_file"; then
+            echo "打包产物 app.asar 中未找到 sqlite3 预编译模块" >&2
+            exit 1
+          fi
+          max_glibc=$(grep -aoE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' "$sqlite_node" | sed 's/^GLIBC_//' | sort -V | tail -n 1 || true)
+          echo "sqlite3 node_sqlite3.node 最高 GLIBC 版本: ${max_glibc:-unknown}"
+          if [ -z "$max_glibc" ]; then
+            echo "无法解析 sqlite3 模块的 GLIBC 版本" >&2
+            exit 1
+          fi
+          if ! dpkg --compare-versions "$max_glibc" le "2.28"; then
+            echo "sqlite3 模块需要 GLIBC ${max_glibc}，高于 UOS 目标上限 2.28" >&2
+            exit 1
+          fi
+
+      - name: Refresh incremental label
+        if: startsWith(github.ref, 'refs/tags/')
+        run: bash dev.sh incr label
+
+      - name: Get version
+        id: version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-arm64-package
+          if-no-files-found: error
+          path: |
+            dist/snippet-notes-linux-arm64-${{ steps.version.outputs.version }}.zip
+            dist/snippet-notes-linux-arm64-${{ steps.version.outputs.version }}.zip.*
+            dist/snippet-notes.${{ steps.version.outputs.version }}.linux-arm64.incr.zip
+            dist.files.md5.txt
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs:
+      - build-windows-x64
+      - build-linux-arm64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '20'
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-x64-package
+          path: .
+
+      - name: Download Linux ARM64 artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-arm64-package
+          path: .
+
+      - name: Get version
+        id: version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          NOTES_FILE: ${{ runner.temp }}/release_notes.md
+        run: |
+          set -euo pipefail
+          linux_label_asset="snippet-notes-linux-arm64.files.md5.txt"
+          win_label_asset="snippet-notes-win32-x64.files.md5.txt"
+          if [ ! -s dist.files.md5.txt ]; then
+            echo "未找到 Linux ARM64 增量标签文件 dist.files.md5.txt" >&2
+            exit 1
+          fi
+          if [ ! -s dist.files.md5.win.txt ]; then
+            echo "未找到 Windows x64 增量标签文件 dist.files.md5.win.txt" >&2
+            exit 1
+          fi
+          cp dist.files.md5.txt "$linux_label_asset"
+          cp dist.files.md5.win.txt "$win_label_asset"
+          win_zips=()
+          for f in dist/snippet-notes-win32-x64-${VERSION}.zip dist/snippet-notes-win32-x64-${VERSION}.zip.*; do
+            if [ -f "$f" ]; then
+              win_zips+=("$f")
+            fi
+          done
+          arm_zips=()
+          for f in dist/snippet-notes-linux-arm64-${VERSION}.zip dist/snippet-notes-linux-arm64-${VERSION}.zip.*; do
+            if [ -f "$f" ]; then
+              arm_zips+=("$f")
+            fi
+          done
+          if [ ${#win_zips[@]} -eq 0 ]; then
+            echo "未找到 Windows x64 构建产物" >&2
+            exit 1
+          fi
+          if [ ${#arm_zips[@]} -eq 0 ]; then
+            echo "未找到 Linux ARM64 构建产物" >&2
+            exit 1
+          fi
+          files=("${win_zips[@]}" "${arm_zips[@]}")
+          incr_zip="dist/snippet-notes.${VERSION}.linux-arm64.incr.zip"
+          if [ -f "$incr_zip" ]; then
+            files+=("$incr_zip")
+          else
+            echo "未找到增量包 ${incr_zip}，仅发布完整包"
+          fi
+          files+=("$linux_label_asset" "$win_label_asset")
+          notes_file="${NOTES_FILE}"
+          node <<'EOF'
+          const fs = require('fs');
+          const version = process.env.VERSION.replace(/^v/, '');
+          const lines = fs.readFileSync('change_log.txt', 'utf8').split(/\r?\n/);
+          const verRe = /^\s*(\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?):?\s*$/;
+          const out = [];
+          let inSection = false;
+          let found = false;
+          for (const line of lines) {
+            const m = line.match(verRe);
+            if (m) {
+              inSection = m[1] === version;
+              if (inSection) found = true;
+              continue;
+            }
+            if (inSection) out.push(line);
+          }
+          while (out.length && !out[0].trim()) out.shift();
+          while (out.length && !out[out.length - 1].trim()) out.pop();
+          fs.writeFileSync(process.env.NOTES_FILE, found && out.length ? out.join('\n') + '\n' : '');
+          EOF
+          tag="${GITHUB_REF_NAME}"
+          if [ -s "$notes_file" ]; then
+            has_notes=1
+          else
+            has_notes=0
+            echo "未在 change_log.txt 找到版本 ${VERSION} 的变更说明" >&2
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+            if [ "$has_notes" -eq 1 ]; then
+              gh release edit "$tag" --notes-file "$notes_file"
+            fi
+          elif [ "$has_notes" -eq 1 ]; then
+            gh release create "$tag" "${files[@]}" --title "$tag" --notes-file "$notes_file"
+          else
+            gh release create "$tag" "${files[@]}" --title "$tag" --generate-notes
+          fi
