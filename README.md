@@ -4,11 +4,11 @@
 
 <h1>Snippet Notes · 效能笔记</h1>
 
-<p><strong>轻、快、纯粹的本地笔记与 Markdown 编辑器</strong></p>
-<p>专注搜索与速记体验，同时可直接编辑本地 md 文档。</p>
+<p><strong>本地笔记 + Markdown 编辑器，两种模式各自独立</strong></p>
+<p>笔记模式专注普通文本速记与正则全文检索；Markdown 模式直接编辑本地 md 文档，支持 Mermaid 流程图。</p>
 
 <p>
-  <a href="https://github.com/xunxun10/snippet-notes/releases"><img alt="Version" src="https://img.shields.io/badge/version-0.7.7-blue.svg" /></a>
+  <a href="https://github.com/xunxun10/snippet-notes/releases"><img alt="Version" src="https://img.shields.io/badge/version-0.7.8-blue.svg" /></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green.svg" /></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(UOS%2Fdeepin%20ARM)-lightgrey.svg" />
   <img alt="Electron" src="https://img.shields.io/badge/Electron-22-47848F?logo=electron&logoColor=white" />
@@ -16,11 +16,11 @@
 </p>
 
 <p>
+  <a href="#-两种使用模式">两种模式</a> ·
   <a href="#-特性">特性</a> ·
   <a href="#-界面预览">界面预览</a> ·
   <a href="#-快速开始">快速开始</a> ·
   <a href="#-使用指南">使用指南</a> ·
-  <a href="#-本地-md-文档编辑">本地 md 编辑</a> ·
   <a href="#-编译">编译</a> ·
   <a href="#-鸣谢">鸣谢</a>
 </p>
@@ -28,6 +28,24 @@
 </div>
 
 ***
+
+## 🎯 两种使用模式
+
+Snippet Notes 把“速记笔记”和“Markdown 编辑器”拆成两种独立模式，各自使用独立进程运行，互不干扰。
+
+### 📝 笔记模式
+
+- **普通文本速记**：打开即写，默认按普通文本录入，第一行自动作为笔记名，适合碎片想法、待办清单和资料摘录。
+- **正则全文检索**：`Ctrl + F` 唤起搜索，支持空格分词与正则匹配，命中条目逐条展示，双击可查看上下文并跳转编辑。
+- **多笔记与历史**：支持创建多条笔记、查看每日历史版本和变更对比，数据保存在本地 SQLite。
+- **本地优先**：数据全部保存在本地，开源免费，遵循 MIT 协议。
+
+### 📄 Markdown 编辑器模式
+
+- **直接编辑本地 md**：可直接打开、编辑并保存本地 `.md` 文件，也可以把首行以 `#` 开头的笔记自动切换为 Markdown 模式。
+- **所见即所得**：基于 Milkdown/Crepe 的 Markdown 编辑体验，支持标题、列表、表格、代码块、目录（TOC）与 LaTeX 公式。
+- **Mermaid 流程图**：标记为 `mermaid`（或 `mmd`）的代码块直接渲染为流程图、时序图等图表，导出 HTML / PDF / Word 时保留图表。
+- **独立入口**：Windows 提供 `snippet-notes-md.exe`，Linux 提供独立桌面项 `snippet-notes-md.desktop`，与笔记窗口分属不同进程。
 
 ## ✨ 特性
 
@@ -41,29 +59,23 @@
 | 🖥 **跨平台**      | 提供 Windows 与 Linux（UOS / deepin ARM）版本   |
 | 🔒 **本地优先**     | 数据全部保存在本地，开源免费，遵循 MIT 协议                 |
 
-## 📸 界面预览
+## 🖼️ 界面预览
 
-<div align="center">
-
-**笔记编辑**
-
-<img src="help/img/edit.png" alt="速记编辑" width="80%" />
-
-**Markdown 编辑**
-
-<img src="help/img/edit-md.png" alt="Markdown 编辑" width="80%" />
-
-**全文检索**
-
-<img src="help/img/search.png" alt="全文检索" width="80%" />
-
-</div>
+<p align="center">
+  <img src="help/img/demo.gif" alt="Snippet Notes 演示：普通文本笔记、正则全文检索与 Markdown 编辑器" width="900" />
+</p>
 
 ## 🚀 快速开始
 
-1. 前往 [Releases](https://github.com/xunxun10/snippet-notes/releases) 下载对应平台的发布包。
-2. 推荐使用 **绿色版压缩包**，解压即用。
-3. 双击运行程序，开始记录你的第一条笔记。
+前往 [Releases](https://github.com/xunxun10/snippet-notes/releases) 下载对应平台的发布包：
+
+| 平台 | 文件 |
+| --- | --- |
+| Windows x64 | `snippet-notes-win32-x64-*.zip` |
+| Linux ARM64 | `snippet-notes-linux-arm64-*.zip` |
+
+1. 推荐使用 **绿色版压缩包**，解压即用。
+2. 双击运行程序，开始记录你的第一条笔记。
 
 > \[!TIP]
 > 使用安装程序安装时，部分安全软件（如 360）可能提示“有程序试图修改应用关键程序及 DLL”。提示中涉及的都是本软件自身的库与文件，忽略即可。

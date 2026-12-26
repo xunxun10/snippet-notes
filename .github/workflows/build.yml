@@ -179,7 +179,7 @@ jobs:
           path: |
             dist/snippet-notes-linux-arm64-${{ steps.version.outputs.version }}.zip
             dist/snippet-notes-linux-arm64-${{ steps.version.outputs.version }}.zip.*
-            dist/snippet-notes.${{ steps.version.outputs.version }}.linux-arm64.incr.zip
+            dist/snippet-notes-linux-arm64-${{ steps.version.outputs.version }}-incr-from-${{ env.INCR_BASE_VERSION }}.zip
             dist.files.md5.txt
 
   publish-release:
@@ -259,7 +259,7 @@ jobs:
             exit 1
           fi
           files=("${win_zips[@]}" "${arm_zips[@]}")
-          incr_zip="dist/snippet-notes.${VERSION}.linux-arm64.incr.zip"
+          incr_zip="dist/snippet-notes-linux-arm64-${VERSION}-incr-from-${INCR_BASE_VERSION}.zip"
           if [ -f "$incr_zip" ]; then
             files+=("$incr_zip")
           else
@@ -269,24 +269,72 @@ jobs:
           notes_file="${NOTES_FILE}"
           node <<'EOF'
           const fs = require('fs');
+          const { execFileSync } = require('child_process');
           const version = process.env.VERSION.replace(/^v/, '');
-          const lines = fs.readFileSync('change_log.txt', 'utf8').split(/\r?\n/);
-          const verRe = /^\s*(\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?):?\s*$/;
-          const out = [];
-          let inSection = false;
-          let found = false;
-          for (const line of lines) {
-            const m = line.match(verRe);
-            if (m) {
-              inSection = m[1] === version;
-              if (inSection) found = true;
-              continue;
+          const notesFile = process.env.NOTES_FILE;
+          const changelog = 'change_log.txt';
+
+          let released = new Set();
+          try {
+            const repo = process.env.GITHUB_REPOSITORY;
+            if (repo) {
+              const raw = execFileSync('gh', [
+                'api', '--paginate',
+                '--jq', '.[] | select(.draft == false and .prerelease == false) | .tag_name',
+                `repos/${repo}/releases?per_page=100`,
+              ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+              for (const t of raw.split(/\r?\n/)) {
+                const tag = t.trim().replace(/^v/, '');
+                if (tag) released.add(tag);
+              }
             }
-            if (inSection) out.push(line);
+          } catch (e) {
+            console.error('获取已发布版本列表失败，将按 change_log 中截至当前版本的全部记录生成发布说明');
           }
-          while (out.length && !out[0].trim()) out.shift();
-          while (out.length && !out[out.length - 1].trim()) out.pop();
-          fs.writeFileSync(process.env.NOTES_FILE, found && out.length ? out.join('\n') + '\n' : '');
+
+          let notes = '';
+          if (fs.existsSync(changelog)) {
+            const lines = fs.readFileSync(changelog, 'utf8').split(/\r?\n/);
+            const verRe = /^\s*(\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?):?\s*$/;
+            const sections = [];
+            const byVersion = new Map();
+            let current = null;
+            for (const line of lines) {
+              const m = line.match(verRe);
+              if (m) {
+                const ver = m[1];
+                if (byVersion.has(ver)) {
+                  current = byVersion.get(ver);
+                } else {
+                  current = { version: ver, lines: [] };
+                  byVersion.set(ver, current);
+                  sections.push(current);
+                }
+                continue;
+              }
+              if (current) current.lines.push(line);
+            }
+            const curIndex = sections.findIndex(s => s.version === version);
+            if (curIndex >= 0) {
+              let prevIndex = -1;
+              for (let i = curIndex - 1; i >= 0; i--) {
+                if (released.has(sections[i].version) && sections[i].version !== version) {
+                  prevIndex = i;
+                  break;
+                }
+              }
+              const parts = [];
+              for (const sec of sections.slice(prevIndex + 1, curIndex + 1)) {
+                const bodyLines = sec.lines.slice();
+                while (bodyLines.length && !bodyLines[0].trim()) bodyLines.shift();
+                while (bodyLines.length && !bodyLines[bodyLines.length - 1].trim()) bodyLines.pop();
+                if (!bodyLines.length) continue;
+                parts.push(`### ${sec.version}\n${bodyLines.join('\n')}`);
+              }
+              if (parts.length) notes = parts.join('\n\n') + '\n';
+            }
+          }
+          fs.writeFileSync(notesFile, notes);
           EOF
           tag="${GITHUB_REF_NAME}"
           if [ -s "$notes_file" ]; then

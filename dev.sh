@@ -309,10 +309,14 @@ function incr(){
     local diff_files=$(diff <(echo "$new_md5") <(echo "$old_md5") | grep "^< " | sed -r 's#.*\s\*?./dist#./dist#g')
     Info "文件有变化:\n$diff_files"
 
-    local incr_zip_name="snippet-notes.$version.${ARCH_TAG}.incr.zip"
+    local base_suffix=""
+    if [ -n "${INCR_BASE_VERSION:-}" ] && [ "${INCR_BASE_VERSION}" != "$version" ]; then
+        base_suffix="-from-${INCR_BASE_VERSION}"
+    fi
+    local incr_zip_name="snippet-notes-${ARCH_TAG}-$version-incr${base_suffix}.zip"
 
     # 清理所有历史增量包及解包目录（用通配符，兼容旧版 incr.tar.gz.zip 命名、版本号/架构变化导致的残留）
-    rm -rf "$incr_dir" dist/snippet-notes.*.incr*.zip && mkdir -p "$incr_dir"
+    rm -rf "$incr_dir" dist/snippet-notes[-.]*incr*.zip && mkdir -p "$incr_dir"
     CheckOption "创建增量目录失败"
 
     if [ ! -f "$ZA" ]; then
