@@ -118,6 +118,7 @@ function AddLocalFile(path, content, mtime){
     if(first_enter){
         file_data.mode = true;
         file_data.readonly = true;   // 进入文件模式默认只读
+        CallSys('set-window-icon', 'file');   // 切换为 md 编辑器窗口图标/模式
         ApplyFileModeUI();
         ApplyFileReadonlyUI();
     }

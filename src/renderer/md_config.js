@@ -5,13 +5,8 @@
 // 应用配置中即时生效的部分（目录开关），符号类配置在序列化时经 __MD_CFG 生效，Latex 由 ShowMdEditor 重建应用
 function ApplyMdConfigUI(){
     if(md_editor_state.shown){
-        if(g_md_config.toc){
-            $("#md-toc").show();
-            $("#md-toc-resizer").show();
-        }else{
-            $("#md-toc").hide();
-            $("#md-toc-resizer").hide();
-        }
+        ApplyMdTocUI();
+        if(window.MdToc && typeof window.MdToc.refreshLayout === 'function'){ window.MdToc.refreshLayout(); }
     }
 }
 

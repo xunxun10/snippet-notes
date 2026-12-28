@@ -355,6 +355,11 @@ $(function(){
         ToggleFileTree();
     });
 
+    // 章节大纲展开/收起（边框中间的伸缩开关）
+    $("#md-toc-toggle-btn").click(function(){
+        ToggleMdToc();
+    });
+
     // 本地文件只读/编辑模式切换
     $("#file-lock-btn").click(function(){
         ToggleFileReadonly();

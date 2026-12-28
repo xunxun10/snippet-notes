@@ -14,36 +14,65 @@
         return String(text).replace(/[&<>"']/g, c => map[c]);
     }
 
-    // 解析 markdown 标题，跳过代码块内的 # 号
+    // 去除行内 HTML 标签并解码常见实体，得到与 DOM textContent 接近的标题文本
+    function HtmlHeadingText(html){
+        return String(html || '')
+            .replace(/<[^>]*>/g, '')
+            .replace(/&nbsp;/g, ' ')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .replace(/&amp;/g, '&')
+            .replace(/[*_`~]/g, '')
+            .trim();
+    }
+
+    // 解析 markdown 标题与 HTML H1 标题（如 README 头部容器里的 <h1>），跳过代码块内的 # 号
     function ParseMdToc(md){
         const items = [];
         let inCode = false;
+        const h1Re = /<h1(?:\s[^>]*)?>([\s\S]*?)<\/h1\s*>/gi;
         for(const line of String(md || '').split(/\r?\n/)){
             if(/^\s*```/.test(line)){ inCode = !inCode; continue; }
             if(inCode){ continue; }
             const m = line.match(/^(#{1,6})\s+(.+)$/);
-            if(!m){ continue; }
-            items.push({
-                level: m[1].length,
-                text: m[2].replace(/[*_`~]/g, '').trim(),
-            });
+            if(m){
+                items.push({
+                    level: m[1].length,
+                    text: m[2].replace(/[*_`~]/g, '').trim(),
+                });
+                continue;
+            }
+            let hm;
+            h1Re.lastIndex = 0;
+            while((hm = h1Re.exec(line))){
+                const text = HtmlHeadingText(hm[1]);
+                if(text){ items.push({ level: 1, text: text }); }
+            }
         }
         return items;
     }
 
     // 按标题层级生成自动序号（1、1.1、1.1.1）。
-    // 起点规则：若只有一个一级标题（作文档总标题），编号从二级开始且该 h1 不编号；否则从一级开始。
+    // 起点规则：若只有一个一级标题（作文档总标题），该 h1 不编号，其余标题从实际出现的最浅层级开始；
+    // 没有标题时以实际出现的最浅层级为起点（避免文档无 h1 直接从 h2 开始时出现 “.1”）。
     // 返回与 items 平行的序号数组（不编号的标题为空串）。
     function ComputeNumbers(items){
         const h1Count = items.filter(i => i.level === 1).length;
-        const start = h1Count === 1 ? 2 : 1;
+        const numbered = h1Count === 1 ? items.filter(i => i.level > 1) : items;
+        if(!numbered.length){ return items.map(() => ''); }
+        const start = Math.min.apply(null, numbered.map(i => i.level));
         const counts = [];
         return items.map(item=>{
             if(item.level < start){ return ''; } // 起始层之上的标题（单 h1 文档的 h1）不编号
             const idx = item.level - start; // 当前层级在计数数组中的索引
+            if(counts.length < idx + 1){
+                for(let k = counts.length; k <= idx; k++){ counts[k] = 0; } // 跳级标题补齐父级计数，避免出现 “.1”
+            }
             // 仅丢弃比当前层更深的计数（保留 0..idx），父级计数保留
             if(counts.length > idx + 1){ counts.length = idx + 1; }
-            counts[idx] = (counts[idx] || 0) + 1;
+            counts[idx] += 1;
             return counts.join('.');
         });
     }

@@ -24,10 +24,18 @@ async function EnsureNotesReady(){
     console.log(MyDate.Now() + " found default note id: " + default_note_id);
 }
 
+// 创建/获取全局配置实例（窗口创建前读取窗口尺寸等场景也可提前调用）
+function EnsureConf(){
+    if(!ctx.conf){
+        ctx.conf = new MyConf(path.join(ctx.sysParams.local_data_dir, ctx.sysParams.config_file_name));
+    }
+    return ctx.conf;
+}
+
 async function Init(){
     MyLog.Init(path.join(ctx.sysParams.local_data_dir, 'logs', 'snipnote'), true);
 
-    ctx.conf = new MyConf(path.join(ctx.sysParams.local_data_dir, ctx.sysParams.config_file_name));
+    EnsureConf();
     SetupRemoteImageFilter();
     ctx.sysParams.last_note = ctx.conf.GetOrSet('last_note', ctx.sysParams.default_note)
     ctx.sysParams.note_db_file = ctx.conf.GetOrSet('note_db_file', path.join(ctx.sysParams.local_data_dir, ctx.sysParams.note_db_file_name))
@@ -74,6 +82,7 @@ async function UpdateLastAndIDx(note){
 }
 
 module.exports = {
+    EnsureConf,
     EnsureNotesReady,
     Init,
     ChgDbPath,

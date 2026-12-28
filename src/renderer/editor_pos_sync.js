@@ -304,7 +304,7 @@ function FindSourceLine(val, anchor, estChar, estLine){
 
 // ================= 原始 HTML 节点（块级 HTML / 行内 <img>）位置 =================
 // 与 lib/milkdown/milkdown-html.js 的块级标签保持一致（允许引用块前缀）
-const MD_HTML_TYPE6_RE = /^\s*(?:>\s*)*<(p|div|center|table|hr)(?=[\s/>]|$)/i;
+const MD_HTML_TYPE6_RE = /^\s*(?:>\s*)*<(p|div|center|details|summary|table|hr|h[1-6]|section|article|aside|header|footer|main|nav|figure|figcaption|fieldset)(?=[\s/>]|$)/i;
 const MD_HTML_IMG_START_RE = /^\s*(?:>\s*)*<img(?=[\s/>]|$)/i;
 const MD_HTML_IMG_RE = /<img\b[^>]*>/gi;
 // 判断源码行是否为空行（引用块内的空行为只剩 > 的行）

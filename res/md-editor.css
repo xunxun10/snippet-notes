@@ -103,11 +103,17 @@
     background-color: #ff0;
 }
 :where(#md-editor .milkdown .ProseMirror) kbd{
-    padding: 0;
-    color: inherit;
-    background: none;
-    border-radius: 0;
-    box-shadow: none;
+    display: inline-block;
+    padding: 2px 5px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 0.85em;
+    line-height: 1.2;
+    color: #24292f;
+    background: #f6f8fa;
+    border: 1px solid #d0d7de;
+    border-radius: 4px;
+    box-shadow: inset 0 -1px 0 #d8dee4;
+    vertical-align: middle;
 }
 :where(#md-editor .milkdown .ProseMirror) a:hover,
 :where(#md-editor .milkdown .ProseMirror) a:focus{
@@ -205,6 +211,86 @@
     margin-left: 200px;
 }
 
+/* 侧栏伸缩开关（章节大纲 / 文件树共用）：贴在侧栏边界中部的透明块，
+   默认仅显示淡淡的 « / » 提示，悬停时点亮，避免常驻标签干扰内容 */
+#md-toc-toggle,
+#file-tree-toggle{
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    z-index: 7;
+    pointer-events: none;
+}
+#md-toc-toggle-btn,
+#file-tree-toggle-btn{
+    pointer-events: auto;
+    position: absolute;
+    top: 50%;
+    left: -17px; /* 贴在侧栏边界线左侧，不跨线 */
+    display: block;
+    width: 16px;
+    height: 44px;
+    margin-top: -22px;
+    box-sizing: border-box;
+    background: transparent;
+    border: none;
+    border-radius: 4px 0 0 4px;
+    color: #b6bac2;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1;
+    text-align: center;
+    cursor: pointer;
+    text-decoration: none !important;
+    box-shadow: none;
+    opacity: .45;
+    transition: opacity .18s ease, color .18s ease, background-color .18s ease;
+}
+#md-toc-toggle-btn::before,
+#file-tree-toggle-btn::before{
+    content: "\00ab"; /* « 收起 */
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    line-height: 1;
+}
+#md-toc-toggle-btn.glyphicon-chevron-right::before,
+#file-tree-toggle-btn.glyphicon-chevron-right::before{
+    content: "\00bb"; /* » 展开 */
+}
+#md-toc-toggle.collapsed #md-toc-toggle-btn,
+#file-tree-toggle.collapsed #file-tree-toggle-btn{
+    left: 0;
+    border-radius: 0 4px 4px 0;
+    opacity: .55;
+}
+/* 文件模式下若文件树与收起的大纲共用左边界，纵向错开避免两个按钮重叠 */
+body.file-mode #md-toc-toggle.collapsed #md-toc-toggle-btn{
+    margin-top: 27px;
+}
+#md-toc-toggle #md-toc-toggle-btn:hover,
+#md-toc-toggle.collapsed #md-toc-toggle-btn:hover,
+#file-tree-toggle #file-tree-toggle-btn:hover,
+#file-tree-toggle.collapsed #file-tree-toggle-btn:hover{
+    opacity: 1;
+    color: #409eff;
+    background: rgba(64,158,255,.1);
+}
+#md-toc-toggle-btn:active,
+#file-tree-toggle-btn:active{
+    color: #2f8ff0;
+    background: rgba(64,158,255,.18);
+}
+#md-toc-toggle-btn:focus-visible,
+#file-tree-toggle-btn:focus-visible{
+    outline: 2px solid rgba(64,158,255,.35);
+    outline-offset: 2px;
+}
+
 /* 目录宽度拖拽手柄：absolute 定位在目录右边界（避免使用 flex），left 由 JS 同步 */
 #md-toc-resizer{
     display: none;
@@ -290,6 +376,36 @@ body.toc-resizing #md-toc-resizer{
        换行缩进当成空行，导致渲染后上方多出一行。渲染的 HTML 应走正常空白折叠。 */
     white-space: normal;
     line-height: 1.5;
+}
+/* 跨空行 HTML 容器（div/center/details 等）：内部直接承载常规块级内容 */
+#md-editor .milkdown .ProseMirror .sn-html-container{
+    box-sizing: border-box;
+    max-width: 100%;
+}
+#md-editor .milkdown .ProseMirror details.sn-html-container{
+    margin: 8px 0;
+}
+/* align 属性在部分场景下不生效，显式兜底居中等对齐 */
+#md-editor .milkdown .ProseMirror [align="center"]{ text-align: center; }
+#md-editor .milkdown .ProseMirror [align="right"]{ text-align: right; }
+#md-editor .milkdown .ProseMirror [align="left"]{ text-align: left; }
+/* 直接作为 details 子元素的 summary 原子节点 */
+#md-editor .milkdown .ProseMirror .sn-html-summary{
+    cursor: pointer;
+}
+#md-editor .milkdown .ProseMirror .sn-html-summary.ProseMirror-selectednode{
+    outline: 1px solid #b3d8ff;
+    outline-offset: 2px;
+    border-radius: 2px;
+}
+/* 行内 HTML 原子节点：内部按正常行内排版渲染 */
+#md-editor .milkdown .ProseMirror .sn-html-inline{
+    display: inline;
+    -webkit-user-drag: none;
+}
+#md-editor .milkdown .ProseMirror .sn-html-inline .sn-html-fallback{
+    display: inline-block;
+    padding: 0 4px;
 }
 /* 渲染区域内表格沿用编辑器表格的边框观感 */
 #md-editor .milkdown .ProseMirror .sn-html-block table{
@@ -458,6 +574,20 @@ body.toc-resizing #md-toc-resizer{
     font-size: var(--sidebar-font-size);
     z-index: 4;
 }
+/* 文件树滚动条做细：与大纲一致，宽度 4px，浅色不抢焦点 */
+#file-tree::-webkit-scrollbar{
+    width: 4px;
+}
+#file-tree::-webkit-scrollbar-thumb{
+    background: #d0d3d9;
+    border-radius: 2px;
+}
+#file-tree::-webkit-scrollbar-thumb:hover{
+    background: #bfc4cc;
+}
+#file-tree::-webkit-scrollbar-track{
+    background: transparent;
+}
 #file-tree-header{
     position: sticky;
     top: 0;
@@ -578,43 +708,4 @@ body.tree-resizing{
 body.tree-resizing #file-tree-resizer{
     background: rgba(64, 158, 255, .5);
 }
-/* 文件树伸缩开关：竖向贴在文件树右边界中部，收起后停在窗口最左侧 */
-#file-tree-toggle{
-    display: none;
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 0;
-    z-index: 7;
-    pointer-events: none;
-}
-#file-tree-toggle-btn{
-    pointer-events: auto;
-    position: absolute;
-    top: 50%;
-    left: -7px;
-    width: 14px;
-    height: 46px;
-    margin-top: -23px;
-    line-height: 44px;
-    text-align: center;
-    box-sizing: border-box;
-    background: #fff;
-    border: 1px solid #e4e7ed;
-    border-radius: 4px;
-    color: #909399;
-    font-size: 9px;
-    cursor: pointer;
-    text-decoration: none !important;
-    box-shadow: 0 1px 4px rgba(0,0,0,.08);
-}
-#file-tree-toggle.collapsed #file-tree-toggle-btn{
-    left: 0;
-    border-left: 0;
-    border-radius: 0 4px 4px 0;
-}
-#file-tree-toggle-btn:hover{
-    color: #409eff;
-    border-color: #b3d8ff;
-    background: #ecf5ff;
-}
+/* 文件树伸缩开关：样式与章节大纲开关共用，见上方 #md-toc-toggle / #file-tree-toggle 规则 */

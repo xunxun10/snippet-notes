@@ -3,6 +3,7 @@
 
 // ==================================================== 左侧栏：文件树 + 大纲（支持拖动调整宽度） ====================================================
 let toc_width = 200;        // 当前目录宽度(px)，默认与CSS一致
+let toc_shown = true;       // 目录列是否展开（默认展开）
 const TOC_MIN_WIDTH = 200;  // 目录最小宽度（不低于默认宽度）
 const TOC_MAX_WIDTH = 400;  // 目录最大宽度
 let tree_width = 220;       // 文件树列宽度(px)
@@ -13,6 +14,7 @@ let tree_shown = true;      // 文件树列是否展开（默认展开）
 // 应用左侧各列宽度与位置：文件树（可选）+ 大纲 + 编辑区
 function ApplySideColumns(){
     let tw = (file_data.mode && tree_shown) ? tree_width : 0;
+    let toc_w = (g_md_config.toc && toc_shown) ? toc_width : 0;
     let nav_h = GetNavTabsHeight();
     let board_h = $("#last-note-board").height() || 0;
     // 编辑区/文本区高度跟随页签栏实际高度（文件模式的页签栏更高，标签换行时还会变高）
@@ -37,8 +39,10 @@ function ApplySideColumns(){
     // 大纲列右移文件树宽度
     $("#md-toc").css({ top: nav_h + 'px', left: tw + 'px', width: toc_width + 'px' });
     $("#md-toc-resizer").css({ top: nav_h + 'px', left: (tw + toc_width) + 'px' });
-    // md 编辑器右移两列
-    $("#md-editor").css('margin-left', (tw + toc_width) + 'px');
+    // 目录伸缩开关：展开时贴在目录右边界，收起时贴在目录左边界
+    $("#md-toc-toggle").css({ top: nav_h + 'px', left: (tw + toc_w) + 'px' });
+    // md 编辑器右移两列（目录收起时只让出文件树宽度）
+    $("#md-editor").css('margin-left', (tw + toc_w) + 'px');
     // 文本模式编辑区右移文件树宽度（大纲在文本模式隐藏）
     let wrapper = $(".last-note-wrapper");
     if(tw > 0){
@@ -116,6 +120,32 @@ function ToggleFileTree(){
     if(!file_data.mode){ return; }
     tree_shown = !tree_shown;
     ApplyFileTreeUI();
+}
+
+// 同步 md 大纲列的显示状态（目录配置开关 + 用户折叠）与布局
+function ApplyMdTocUI(){
+    const md_on = !!(typeof md_editor_state !== 'undefined' && md_editor_state.shown);
+    const enabled = md_on && !!g_md_config.toc;
+    const on = enabled && toc_shown;
+    $("#md-toc").toggle(on);
+    $("#md-toc-resizer").toggle(on);
+    let toggle = $("#md-toc-toggle");
+    toggle.toggle(enabled)
+        .toggleClass('collapsed', !toc_shown)
+        .attr('title', on ? '收起章节目录' : '展开章节目录');
+    $("#md-toc-toggle-btn")
+        .toggleClass('glyphicon-chevron-left', on)
+        .toggleClass('glyphicon-chevron-right', !on)
+        .attr('title', on ? '收起章节目录' : '展开章节目录');
+    ApplySideColumns();
+}
+
+// 展开/收起左侧章节大纲列（仅 md 模式下且有目录时可用）
+function ToggleMdToc(){
+    if(typeof md_editor_state === 'undefined' || !md_editor_state.shown || !g_md_config.toc){ return; }
+    toc_shown = !toc_shown;
+    ApplyMdTocUI();
+    if(window.MdToc && typeof window.MdToc.refreshLayout === 'function'){ window.MdToc.refreshLayout(); }
 }
 // 计算当前可见导航栏高度（笔记模式与文件模式使用不同导航栏）
 function GetNavTabsHeight(){

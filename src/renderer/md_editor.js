@@ -109,24 +109,91 @@ function PatchMdSource(source, base, next){
     let s = MdSplitLines(source);
     let b = MdSplitLines(base);
     let n = MdSplitLines(next);
-    // source 与 base 行数不同说明存在无法按行对齐的格式差异（如 setext 标题），
-    // 改为按内容对齐 source 与 next，仍尽量保留原文未改动的行。
-    if(s.lines.length !== b.lines.length){ return MdPatchByContent(source, next); }
-    // 编辑距离过大时（大面积粘贴/删除）放弃行级合并，避免 diff 计算卡顿
-    let parts = Diff.diffArrays(b.lines, n.lines, { maxEditLength: 2000 });
-    if(!parts){ return MdPatchByContent(source, next); }
-    let out = [];
-    let bi = 0;
-    for(let i = 0; i < parts.length; i++){
-        let part = parts[i];
+    // 先建立 base -> source 的行映射：序列化结果可能与原文行数/单行拆分不同
+    // （表格对齐、末尾空段落、同一行 HTML 开标签与内容等），不能直接按相同下标替换。
+    // 只有 source 每一行都唯一映射到某条 base 行时才用映射应用编辑；
+    // 遇到无法安全对应的结构（如 setext 标题折叠成一行）直接回退到按内容对齐。
+    let map = BuildMdSourceLineMap(b.lines, s.lines);
+    if(map){
+        let mapped = ApplyMdSourcePatch(s, b, n, map);
+        if(mapped != null){ return mapped; }
+    }
+    return MdPatchByContent(source, next);
+}
+
+// 建立 base 行 -> source 行下标的映射（无对应的多余 base 行记为 -1）。
+// 每条 source 行必须恰好映射一次，否则返回 null 交由内容对齐兜底，避免丢行/错位。
+function BuildMdSourceLineMap(baseLines, sourceLines){
+    let parts = Diff.diffArrays(baseLines, sourceLines, { maxEditLength: 4000 });
+    if(!parts){ return null; }
+    let map = new Array(baseLines.length).fill(-1);
+    let bi = 0, si = 0;
+    let hunkBase = [], hunkSource = [];
+    function FlushHunk(){
+        if(!hunkBase.length && !hunkSource.length){ return true; }
+        // source 行多于 base 行说明有原文行无法对应到序列化结果，不能安全保留
+        if(hunkSource.length > hunkBase.length){ return false; }
+        for(let k = 0; k < hunkSource.length; k++){
+            map[hunkBase[k]] = hunkSource[k];
+        }
+        hunkBase = [];
+        hunkSource = [];
+        return true;
+    }
+    for(let p = 0; p < parts.length; p++){
+        let part = parts[p];
         if(part.removed){
-            bi += part.value.length;
+            for(let k = 0; k < part.value.length; k++){ hunkBase.push(bi++); }
+        }else if(part.added){
+            for(let k = 0; k < part.value.length; k++){ hunkSource.push(si++); }
+        }else{
+            if(!FlushHunk()){ return null; }
+            for(let k = 0; k < part.value.length; k++){
+                map[bi] = si;
+                bi++;
+                si++;
+            }
+        }
+    }
+    if(!FlushHunk()){ return null; }
+    if(bi !== baseLines.length || si !== sourceLines.length){ return null; }
+    let seen = new Array(sourceLines.length).fill(false);
+    for(let i = 0; i < map.length; i++){
+        let srcIdx = map[i];
+        if(srcIdx < 0){ continue; }
+        if(seen[srcIdx]){ return null; }
+        seen[srcIdx] = true;
+    }
+    for(let i = 0; i < seen.length; i++){
+        if(!seen[i]){ return null; }
+    }
+    return map;
+}
+
+// 用映射把 base -> next 的行级编辑应用到原文：
+// 未改动的 base 行输出其对应原文行；新增行直接输出序列化结果；
+// 若编辑区域涉及无法对应到原文的非空 base 行（如拆到两行中的后半行），返回 null 兜底。
+function ApplyMdSourcePatch(s, b, n, map){
+    let parts = Diff.diffArrays(b.lines, n.lines, { maxEditLength: 2000 });
+    if(!parts){ return null; }
+    let out = [];
+    let idx = 0;
+    for(let p = 0; p < parts.length; p++){
+        let part = parts[p];
+        if(part.removed){
+            for(let k = 0; k < part.value.length; k++){
+                if(map[idx] < 0 && String(b.lines[idx] == null ? '' : b.lines[idx]).trim() !== ''){
+                    return null;
+                }
+                idx++;
+            }
         }else if(part.added){
             out.push.apply(out, part.value);
         }else{
             for(let k = 0; k < part.value.length; k++){
-                out.push(s.lines[bi]);
-                bi += 1;
+                let srcIdx = map[idx];
+                if(srcIdx >= 0){ out.push(s.lines[srcIdx]); }
+                idx++;
             }
         }
     }
@@ -188,13 +255,10 @@ function ShowMdEditor(restore){
     // 显示md编辑器，隐藏 last-note 包裹容器（含行号）
     $(".last-note-wrapper").hide();
     mdDiv.show();
-    // 显示左侧目录，top 对齐当前可见导航栏下方
-    $("#md-toc").css('top', GetNavTabsHeight() + 'px').show();
-    // 同步显示拖拽手柄并按当前宽度定位
-    $("#md-toc-resizer").css('top', GetNavTabsHeight() + 'px').show();
-    ApplyTocWidth(toc_width);
+    md_editor_state.shown = true;
+    // 同步左侧目录显示状态与布局（目录配置 + 用户折叠状态）
+    ApplyMdTocUI();
     MdToc.update($("#last-note").val());
-    if(!g_md_config.toc){ $("#md-toc").hide(); $("#md-toc-resizer").hide(); }
     $("#md-mode-btn").addClass('active');
     $("#file-md-mode-btn").addClass('active').attr('title', '切换为文本模式');
     // 设置编辑器高度后重建 Crepe（所见即所得），数据源为 #last-note
@@ -208,7 +272,6 @@ function ShowMdEditor(restore){
     mdDiv.attr('spellcheck', 'false');
     // 只读状态下保留工具栏功能但用 CSS 隐藏，切换编辑模式时无需重建即可恢复
     mdDiv.toggleClass('sn-readonly', GetFileReadonly());
-    md_editor_state.shown = true;
     InitImageSrcFix();   // 编辑器内相对图片路径按当前md文件目录补全
     InitImageSelection(); // 点击图片选中描边高亮
     if(md_editor_state.crepe){
@@ -288,9 +351,10 @@ function HideMdEditor(update_last_note = true){
     mdDiv.hide();
     // 切回文本模式时移除 md 光标位置提示浮层
     ClearMdCaretFlash();
+    md_editor_state.shown = false;
     $("#md-toc").hide();
     $("#md-toc-resizer").hide();
-    md_editor_state.shown = false;
+    $("#md-toc-toggle").hide();
     $("#md-mode-btn").removeClass('active');
     $("#file-md-mode-btn").removeClass('active').attr('title', 'markdown编辑器');
     // 更新last-note为md编辑器的内容（优先使用保留原格式的 source；

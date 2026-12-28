@@ -131,6 +131,42 @@
     max-width: 100%;
     vertical-align: middle;
 }
+/* 行内 HTML 常见标签（与编辑器一致） */
+.md-export .milkdown .ProseMirror kbd{
+    display: inline-block;
+    padding: 2px 5px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 0.85em;
+    line-height: 1.2;
+    color: #24292f;
+    background: #f6f8fa;
+    border: 1px solid #d0d7de;
+    border-radius: 4px;
+    box-shadow: inset 0 -1px 0 #d8dee4;
+    vertical-align: middle;
+}
+.md-export .milkdown .ProseMirror mark{ background-color: #ff0; }
+.md-export .milkdown .ProseMirror sub{ vertical-align: sub; font-size: smaller; }
+.md-export .milkdown .ProseMirror sup{ vertical-align: super; font-size: smaller; }
+.md-export .milkdown .ProseMirror u{ text-decoration: underline; }
+/* 跨空行 HTML 容器与行内 HTML */
+.md-export .milkdown .ProseMirror .sn-html-container{
+    box-sizing: border-box;
+    max-width: 100%;
+}
+.md-export .milkdown .ProseMirror details.sn-html-container{
+    margin: 8px 0;
+}
+.md-export .milkdown .ProseMirror [align="center"]{ text-align: center; }
+.md-export .milkdown .ProseMirror [align="right"]{ text-align: right; }
+.md-export .milkdown .ProseMirror [align="left"]{ text-align: left; }
+.md-export .milkdown .ProseMirror .sn-html-inline{
+    display: inline;
+}
+.md-export .milkdown .ProseMirror .sn-html-inline .sn-html-fallback{
+    display: inline-block;
+    padding: 0 4px;
+}
 /* ===== Mermaid 流程图（src/renderer/md_mermaid.js）===== */
 .md-export .milkdown .ProseMirror .sn-mermaid-block{
     display: block;

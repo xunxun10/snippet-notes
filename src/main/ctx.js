@@ -9,6 +9,7 @@ module.exports = {
     // 关闭所有文件返回笔记模式时会再请求加载；运行中由 ipc.js 在返回笔记模式后置 false
     skipFirstNoteLoad: startup.mdFiles.length > 0,
     mainWindow: null,           // 主窗口
+    winMode: startup.mdFiles.length > 0 ? 'md' : 'note', // 当前窗口模式：md=本地md编辑器窗口，note=笔记窗口
     canAppExit: false,          // 是否可以退出
     initDone: false,            // 初始化是否完成
     pendingMsgs: [],            // 初始化完成前暂存的消息

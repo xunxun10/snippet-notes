@@ -1,13 +1,21 @@
 // 主进程：窗口创建与窗口图标
 
 const path = require('path')
-const { BrowserWindow, Menu, shell } = require('electron')
+const { BrowserWindow, Menu, shell, screen } = require('electron')
 const ctx = require('./ctx')
 const startup = ctx.startup
 const { ROOT_DIR } = require('./paths')
 const { CallWeb } = require('./messaging')
-const { Init } = require('./notes_api')
+const { Init, EnsureConf } = require('./notes_api')
 const { CreateMenu } = require('./menu')
+
+const WINDOW_STATE_KEYS = {
+    md: 'window_state_md',       // Markdown 编辑器模式（本地 md 文件窗口）
+    note: 'window_state_note',   // 笔记模式
+};
+const DEFAULT_WINDOW_WIDTH = 1200;
+const DEFAULT_WINDOW_HEIGHT = 800;
+let window_state_timer = null;
 
 // 获取窗口图标路径：文件模式(file)与笔记模式(note)使用不同图标，windows与arm版本路径不同
 function GetWindowIconPath(mode){
@@ -19,12 +27,85 @@ function GetWindowIconPath(mode){
     return path.join(ROOT_DIR, 'res/img/' + base + '.png')
 }
 
+// 按模式读取上次保存的窗口尺寸；md 编辑器首次默认最大化，笔记模式默认普通窗口
+function LoadWindowState(mode){
+    const state = {
+        width: DEFAULT_WINDOW_WIDTH,
+        height: DEFAULT_WINDOW_HEIGHT,
+        maximized: mode === 'md',
+    };
+    try{
+        const conf = EnsureConf();
+        let raw = conf && conf.Get(WINDOW_STATE_KEYS[mode] || WINDOW_STATE_KEYS.note);
+        if(typeof raw === 'string'){
+            try{ raw = JSON.parse(raw); }catch(e){ raw = null; }
+        }
+        if(!raw || typeof raw !== 'object'){ return state; }
+        let width = parseInt(raw.width, 10);
+        let height = parseInt(raw.height, 10);
+        if(!(width > 0) || !(height > 0)){ return state; }
+        // 屏幕变化后避免恢复出超出工作区的窗口
+        const area = screen.getPrimaryDisplay().workAreaSize;
+        state.width = Math.max(400, Math.min(width, area.width));
+        state.height = Math.max(300, Math.min(height, area.height));
+        if(typeof raw.maximized === 'boolean'){
+            state.maximized = raw.maximized;
+        }
+    }catch(e){
+        console.warn('read window state failed: ' + e.message);
+    }
+    return state;
+}
+
+// 保存当前窗口尺寸到当前模式对应的配置项（md 与 note 分开记录）
+function SaveWindowState(){
+    const win = ctx.mainWindow;
+    if(!win || win.isDestroyed() || !ctx.conf) return;
+    const key = WINDOW_STATE_KEYS[ctx.winMode] || WINDOW_STATE_KEYS.note;
+    try{
+        const bounds = win.getNormalBounds();
+        if(!bounds || !(bounds.width > 0) || !(bounds.height > 0)) return;
+        const state = {
+            width: Math.round(bounds.width),
+            height: Math.round(bounds.height),
+            maximized: win.isMaximized(),
+        };
+        // 多个进程共享 sys.conf：先重新读取再写回，避免覆盖其他进程的配置
+        ctx.conf.Reload();
+        ctx.conf.Set(key, state);
+    }catch(e){
+        console.warn('save window state failed: ' + e.message);
+    }
+}
+
+// 窗口拖动缩放时防抖保存，避免频繁写配置
+function ScheduleSaveWindowState(){
+    if(window_state_timer) clearTimeout(window_state_timer);
+    window_state_timer = setTimeout(() => {
+        window_state_timer = null;
+        SaveWindowState();
+    }, 300);
+}
+
+// 同步窗口当前所属模式（md 编辑器 / 笔记模式），切换时先保存旧模式的窗口尺寸
+function SetWindowMode(mode){
+    const next = (mode === 'file' || mode === 'md') ? 'md' : ((mode === 'note') ? 'note' : null);
+    if(!next || ctx.winMode === next) return;
+    SaveWindowState();
+    if(window_state_timer){
+        clearTimeout(window_state_timer);
+        window_state_timer = null;
+    }
+    ctx.winMode = next;
+}
+
 async function CreateWindow(){
     // 带md文件启动的进程为文件模式，使用文件模式图标（与笔记模式主图标区分）
-    var icon_path = GetWindowIconPath(startup.mdFiles.length > 0 ? 'file' : 'note')
+    var icon_path = GetWindowIconPath(ctx.winMode === 'md' ? 'file' : 'note')
+    const win_state = LoadWindowState(ctx.winMode);
     ctx.mainWindow = new BrowserWindow({
-      width: 1200,
-      height: 800,
+      width: win_state.width,
+      height: win_state.height,
       icon: icon_path,
       webPreferences: {
         preload: path.join(ROOT_DIR, 'preload.js'),
@@ -33,13 +114,19 @@ async function CreateWindow(){
       }
     })
 
-    // 本地md文件模式（带文件启动）：窗口默认最大化，提供更大的编辑区域
-    if(startup.mdFiles.length > 0){
+    // 按该模式上次保存的状态决定是否最大化；md 编辑器首次打开仍默认最大化
+    if(win_state.maximized){
         ctx.mainWindow.maximize()
     }
 
+    // 监听窗口尺寸变化并保存（区分 md 编辑器与笔记模式）
+    ctx.mainWindow.on('resize', ScheduleSaveWindowState)
+    ctx.mainWindow.on('maximize', ScheduleSaveWindowState)
+    ctx.mainWindow.on('unmaximize', ScheduleSaveWindowState)
+
     // 退出前判断前端是否有修改
     ctx.mainWindow.on('close', (e) => {
+        SaveWindowState();
         // close 也会被quit触发，所以需要通过变量判断，此变量会在quit触发的before-quit事件中置为true.也就是实现quit才是真正退出
         if (!ctx.canAppExit) {
             CallWeb("check-modify-before-close");
@@ -49,6 +136,10 @@ async function CreateWindow(){
 
     // 窗口销毁后清空引用：mac 关闭窗口不退出应用，避免 activate 时对已销毁窗口调用 show()
     ctx.mainWindow.on('closed', () => {
+        if(window_state_timer){
+            clearTimeout(window_state_timer);
+            window_state_timer = null;
+        }
         ctx.mainWindow = null;
     })
 
@@ -90,5 +181,6 @@ async function CreateWindow(){
 
 module.exports = {
     GetWindowIconPath,
+    SetWindowMode,
     CreateWindow,
 }

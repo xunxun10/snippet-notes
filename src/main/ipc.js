@@ -17,7 +17,7 @@ const {
     EmbedFontsAsBase64, MimeFromExt, FileUrlToPath,
     EnsureExportExt, ExportToPdf, ExportToDocx,
 } = require('./export')
-const { GetWindowIconPath } = require('./window')
+const { GetWindowIconPath, SetWindowMode } = require('./window')
 
 // ==================================================== 处理前台过来的消息 ====================================================
 /**
@@ -174,6 +174,7 @@ function HandleWebMsg(event, msg){
                 // 设置窗口图标（文件模式/笔记模式切换时动态更换，与标题同步；v: 'file'/'note'）
                 if(ctx.mainWindow && v){
                     ctx.mainWindow.setIcon(GetWindowIconPath(v));
+                    SetWindowMode(v);   // 同步当前模式，窗口尺寸记忆也随之区分
                 }
             },
             "read-local-file":async function(v){

@@ -442,6 +442,11 @@
             menu: '编辑 HTML 源码…',
             label: '原始 HTML（保存时写入 Markdown，留空将删除该节点）',
         },
+        html_inline: {
+            title: '编辑 HTML 源码',
+            menu: '编辑 HTML 源码…',
+            label: '原始 HTML（保存时写入 Markdown，留空将删除该节点）',
+        },
         mermaid_block: {
             title: '编辑 Mermaid 源码',
             menu: '编辑 Mermaid 源码…',
@@ -449,7 +454,7 @@
         },
     };
     const SOURCE_NODE_NAMES = Object.keys(SOURCE_NODE_META);
-    const SOURCE_SELECTOR = '[data-type="sn-html-block"], [data-type="sn-html-img"], [data-type="sn-mermaid-block"]';
+    const SOURCE_SELECTOR = '[data-type="sn-html-block"], [data-type="sn-html-img"], [data-type="sn-html-inline"], [data-type="sn-mermaid-block"]';
 
     // 找出当前选区或右键位置对应的源码原子节点
     function FindSourceNodeAt(view, e){
