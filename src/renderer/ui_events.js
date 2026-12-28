@@ -101,17 +101,28 @@ $(function(){
     });
 
     $("#search-btn").click(()=>{
-        if($("#search-input").val().length < 1){
+        let key = $("#search-input").val();
+        let key_trim = key.trim();
+        let check_key = key_trim.startsWith(':') ? key_trim.substring(1).trim() : key_trim;
+        if(check_key.length < 1){
             Info("搜索内容不能为空");
-        }else{
-            Info("开始搜索 ...");
-            CallSys('search', { 
-                key:$("#search-input").val(), 
-                cur_note_flag:$("#search-cur-page").prop("checked"), 
-                use_reg:$("#search-use-reg").prop("checked"), 
-                id:note_data.last_note.id
-            });
+            return;
         }
+        if($("#search-use-reg").prop("checked")){
+            try{
+                new RegExp(check_key.replace(/\s+/g, '.*'), 'ig');
+            }catch(e){
+                Info("正则表达式无效: " + e.message);
+                return;
+            }
+        }
+        Info("开始搜索 ...");
+        CallSys('search', { 
+            key:key, 
+            cur_note_flag:$("#search-cur-page").prop("checked"), 
+            use_reg:$("#search-use-reg").prop("checked"), 
+            id:note_data.last_note.id
+        });
     });
 
     /* if  input enter then call #search-btn click */

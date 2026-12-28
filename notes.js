@@ -178,12 +178,28 @@ class Notes{
      */
     static async Aggregate(lunr_res_data, share_params, include_strs = null){
         let note_id = lunr_res_data["ref"];
-        let note = await this.ReadNote(note_id);
+        let note_key = String(note_id);
+        // 复用搜索时已加载的笔记内容，避免每个匹配都查一次数据库
+        let note = share_params.note_map ? share_params.note_map.get(note_key) : null;
+        if(!note){ note = await this.ReadNote(note_id); }
         let slice_set = lunr_res_data["matchData"]["metadata"];
         let slice_results = [];
         if(!share_params.matched_range[note_id]){
             share_params.matched_range[note_id] = [];
         }
+        if(!share_params.results_by_note){
+            share_params.results_by_note = new Map();
+        }
+        if(!share_params.results_by_note.has(note_key)){
+            share_params.results_by_note.set(note_key, []);
+        }
+        let note_results = share_params.results_by_note.get(note_key);
+        // 把关键词合并到已有结果中，保证同一片段内的多次匹配都能高亮
+        const MergeKeys = function(target, key_set){
+            for(let k of key_set){
+                if(target.key.indexOf(k) < 0){ target.key.push(k); }
+            }
+        };
         for (let key in slice_set) {
             //console.log('key: ' + key);  // debug
             let slice = slice_set[key];
@@ -194,8 +210,8 @@ class Notes{
                 for(let pos_range of slice['content']['position']){
                     let begin_src = pos_range[0];
                     let end_src = pos_range[0] + pos_range[1];
-                    let new_begin = MyString.GetPrePos(note.content, begin_src, '\n', 6);
-                    let new_end = MyString.GetAfterPos(note.content, begin_src, '\n', 5);
+                    let new_begin = MyString.GetPrePos(note.content, begin_src, '\n');
+                    let new_end = MyString.GetAfterPos(note.content, end_src, '\n');
                     let cur_range_str = note.content.substring(new_begin, new_end);
                     if(include_strs){
                         // 如果指定了必须包含的字符串数组，则只有包含这些字符串时才返回
@@ -216,18 +232,29 @@ class Notes{
                         }
                     }
                     if(!MyString.CheckInRange(share_params.matched_range[note_id], begin_src, end_src)){
-                        // TODO 后面数据包含前面数据时会展现为两条数据，可以优化
                         let cur_range = [new_begin, new_end];
                         share_params.matched_range[note_id].push(cur_range);
                         // console.log('keys: ' + JSON.stringify(Array.from(keys)));   // debug
-                        slice_results.push({id:note_id, name:note.name, key: Array.from(keys), range:cur_range, str:cur_range_str});
+                        let item = {id:note_id, name:note.name, key: Array.from(keys), range:cur_range, str:cur_range_str};
+                        slice_results.push(item);
+                        note_results.push(item);
+                    }else{
+                        // 匹配落在已有结果范围内：把关键词合并到对应结果中，不重复生成结果
+                        for(let target of note_results){
+                            if(begin_src >= target.range[0] && end_src <= target.range[1]){
+                                MergeKeys(target, keys);
+                                break;
+                            }
+                        }
                     }
                 }
             }else{
                 // 只存在title
                 let cur_range = [0, 50];
                 share_params.matched_range[note_id].push(cur_range);
-                slice_results.push({id:note_id, name:note.name, key: Array.from(keys), range:cur_range, str:note.content.substring(cur_range[0], cur_range[1])});
+                let item = {id:note_id, name:note.name, key: Array.from(keys), range:cur_range, str:note.content.substring(cur_range[0], cur_range[1])};
+                slice_results.push(item);
+                note_results.push(item);
             }
         }
         return slice_results;
@@ -255,6 +282,11 @@ class Notes{
             search_cur_note_flag = true;
         }
 
+        // 空搜索词（含仅冒号/纯空格）直接返回空结果，避免空正则匹配所有位置
+        if(!str){
+            return [];
+        }
+
         // 先使用 NoteSearcher 进行完全匹配搜索
         if (search_cur_note_flag){
             var notes = [];
@@ -263,13 +295,26 @@ class Notes{
             var notes = await this.GetAllNotes();
         }
 
+        // 复用本次已加载的笔记内容
+        let note_map = new Map();
+        for(let note of notes){ note_map.set(String(note.id), note); }
+        share_params.note_map = note_map;
+
         // 如果不是正则搜索则对str的特殊字符进行转义
         if(!search_obj.use_reg){
             str = MyString.EscapeRegExp(str);
         }
-        
+
         // 正则搜索时自动替换空格为.*
-        let full_match_result = NoteSearcher.searchNotes(str.replace(/\s+/g, '.*'), notes);
+        let reg_str = str.replace(/\s+/g, '.*');
+        if(search_obj.use_reg){
+            try{
+                new RegExp(reg_str, 'ig');
+            }catch(e){
+                throw new Error('正则表达式无效: ' + e.message);
+            }
+        }
+        let full_match_result = NoteSearcher.searchNotes(reg_str, notes);
         for(let i = 0; i < full_match_result.length; ++i) {
             //console.log("reg match: " + JSON.stringify(full_match_result[i]));  // DEBUG
             var new_result = await this.Aggregate(full_match_result[i], share_params);

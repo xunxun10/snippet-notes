@@ -619,6 +619,27 @@ body.file-mode #last-note-board{
   font-size: 13px;
   line-height: 1.6;
 }
+.res-item.res-item-collapsed{
+  max-height: 500px;
+  overflow: hidden;
+}
+.res-item.res-item-expanded{
+  max-height: none;
+  overflow: visible;
+}
+.res-item-toggle{
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 10px 6px;
+  text-align: right;
+  font-size: 12px;
+  color: #409eff;
+  text-decoration: none;
+}
+.res-item-toggle:hover{
+  text-decoration: underline;
+}
 
 
 #res-detail{

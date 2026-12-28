@@ -112,37 +112,18 @@ var MyDate = class{
 
 var MyString = class{
     /**
-     * 获取str字符串中，从begin位置开始向前搜索，出现第 search_times 次 search_char 后+1位置
+     * 获取str字符串中，从begin位置开始向前搜索，遇到连续3个 search_char 后返回其后位置；
+     * 不限字符数和换行数
      * @param {string} str 
      * @param {int} begin 
      * @param {string} search_char 
-     * @param {int} search_times 
      */
-    static GetPrePos(str, begin, search_char, search_times){
-        let match_time = 0;
-        let more_flag = false;  // 是否已超过字数限制
-        for(var i=begin; i>=0; --i){
-            // 如果前面两个字符都是换行符则终止
+    static GetPrePos(str, begin, search_char){
+        let i = begin;
+        for(; i>=0; --i){
+            // 遇到连续3个 search_char（如 \n\n\n）时终止
             if(i >= 2 && str.charAt(i) == search_char && str.charAt(i-1) == search_char && str.charAt(i-2) == search_char){
                 break;
-            }
-            // 如果字符大于1000时则终止
-            if(begin - i > 1000){
-                break;
-            }
-            // 如果字符大于500设置more_flag
-            if(begin - i > 500){
-                more_flag = true;
-            }
-            // 如果more_flag为true且遇到search_char则终止
-            if(more_flag && str.charAt(i) == search_char){
-                break;
-            }
-            if(str.charAt(i) == search_char){
-                ++match_time;
-                if (match_time >= search_times){
-                    break;
-                }
             }
         }
         let ret = i < 0 ? i + 1 : i;   // 考虑未找到时为-1的情况
@@ -154,38 +135,19 @@ var MyString = class{
     }
 
     /**
-     * 获取str字符串中，从begin位置开始向后搜索，出现第 search_times 次 search_char 后位置
+     * 获取str字符串中，从begin位置开始向后搜索，遇到连续3个 search_char 后返回其前位置；
+     * 不限字符数和换行数
      * @param {string} str 
      * @param {int} begin 
      * @param {string} search_char 
-     * @param {int} search_times 
-     * @returns 返回结束位置，返回匹配位置的后一位
+     * @returns 返回结束位置（不包含连续3个 search_char）
      */
-    static GetAfterPos(str, begin, search_char, search_times){
-        let match_time = 0;
-        let more_flag = false;
-        for(var i=begin; i<str.length; ++i){
-            // 如果后面连续两个字符都是换行符则终止
+    static GetAfterPos(str, begin, search_char){
+        let i = begin;
+        for(; i<str.length; ++i){
+            // 遇到连续3个 search_char（如 \n\n\n）时终止
             if(i < str.length - 2 && str.charAt(i) == search_char && str.charAt(i+1) == search_char && str.charAt(i+2) == search_char){
                 break;
-            }
-            // 如果字符大于1000时则终止
-            if(i - begin > 1000){
-                break;
-            }
-            // 如果字符大于500设置more_flag
-            if(i - begin > 500){
-                more_flag = true;
-            }
-            // 如果more_flag为true且遇到search_char则终止
-            if(more_flag && str.charAt(i) == search_char){
-                break;
-            }
-            if(str.charAt(i) == search_char){
-                ++match_time;
-                if (match_time >= search_times){
-                    break;
-                }
             }
         }
         let ret = i >= str.length ? i - 1 : i;   // 考虑未找到时为length的情况

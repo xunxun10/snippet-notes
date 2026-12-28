@@ -78,6 +78,39 @@ function ShwoResult(v){
         }
     });
 
+    // 过长的结果在列表中折叠显示，保留完整内容并可展开/收起
+    const RES_ITEM_COLLAPSE_HEIGHT = 500;
+    $(".res-item").each(function(){
+        let el = $(this);
+        if(this.scrollHeight <= RES_ITEM_COLLAPSE_HEIGHT){ return; }
+        // 折叠时滚动到第一个高亮关键词附近，避免关键词在长段落中被折叠隐藏
+        const ScrollToFirstMatch = function(){
+            let pre = el[0];
+            let mark = pre.querySelector('mark');
+            if(!mark){ pre.scrollTop = 0; return; }
+            let range = document.createRange();
+            range.selectNodeContents(mark);
+            let top = range.getBoundingClientRect().top - pre.getBoundingClientRect().top + pre.scrollTop;
+            pre.scrollTop = Math.max(0, top - 120);
+        };
+        el.addClass('res-item-collapsed');
+        let toggle = $('<a href="javascript:void(0)" class="res-item-toggle">展开全部</a>');
+        toggle.on('click', function(e){
+            e.preventDefault();
+            e.stopPropagation();
+            let collapsed = !el.hasClass('res-item-collapsed');
+            el.toggleClass('res-item-collapsed', collapsed).toggleClass('res-item-expanded', !collapsed);
+            $(this).text(collapsed ? '展开全部' : '收起');
+            if(collapsed){
+                requestAnimationFrame(ScrollToFirstMatch);
+            }else{
+                requestAnimationFrame(function(){ el[0].scrollTop = 0; });
+            }
+        });
+        el.closest('fieldset').append(toggle);
+        ScrollToFirstMatch();
+    });
+
     Info("已更新" + v.length + "条搜索结果");
 }
 
