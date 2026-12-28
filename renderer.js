@@ -35,7 +35,7 @@ let g_diff_config = {};
 
 // 界面字体设置（持久化到 sys.conf，键名 ui_config）
 // font_family: 字体白名单 id；font_size: 字号档位 small|normal|large|xlarge
-let g_ui_config = { font_family:'system', font_size:'normal' };
+let g_ui_config = { font_family:'system', font_size:'normal', tree_shown:true, toc_shown:true };
 const UI_FONT_FAMILIES = ['system', 'yahei', 'pingfang', 'sourcehan', 'songti', 'kaiti'];
 const UI_FONT_SIZES = ['small', 'normal', 'large', 'xlarge'];
 // 各字体选项用于检测的候选字体名：任一存在即视为可用（覆盖不同系统的常见别名）
@@ -58,8 +58,12 @@ function CallSys(type, obj=null){
     }
 }
 
+function SetBottomInfo(str){
+    $('#bottom-info').text(str);
+}
+
 function Info(str){
-    $('#bottom-info').text(MyDate.Now() + " " + str);
+    SetBottomInfo(MyDate.Now() + " " + str);
 }
 
 function ShowError(str){   

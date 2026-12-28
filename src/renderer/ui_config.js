@@ -4,10 +4,12 @@
 // ==================================================== 界面字体设置 ====================================================
 // 合并默认值并过滤非法配置，避免 html 上出现未知的字体/字号属性
 function NormalizeUiConfig(cfg){
-    let out = { font_family:'system', font_size:'normal' };
+    let out = { font_family:'system', font_size:'normal', tree_shown:true, toc_shown:true };
     if(cfg && typeof cfg === 'object'){
         if(UI_FONT_FAMILIES.indexOf(cfg.font_family) >= 0){ out.font_family = cfg.font_family; }
         if(UI_FONT_SIZES.indexOf(cfg.font_size) >= 0){ out.font_size = cfg.font_size; }
+        if(typeof cfg.tree_shown === 'boolean'){ out.tree_shown = cfg.tree_shown; }
+        if(typeof cfg.toc_shown === 'boolean'){ out.toc_shown = cfg.toc_shown; }
     }
     return out;
 }

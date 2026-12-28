@@ -119,6 +119,8 @@ function ApplyFileTreeUI(){
 function ToggleFileTree(){
     if(!file_data.mode){ return; }
     tree_shown = !tree_shown;
+    g_ui_config.tree_shown = tree_shown;
+    CallSys('ui-config-set', g_ui_config);
     ApplyFileTreeUI();
 }
 
@@ -144,6 +146,8 @@ function ApplyMdTocUI(){
 function ToggleMdToc(){
     if(typeof md_editor_state === 'undefined' || !md_editor_state.shown || !g_md_config.toc){ return; }
     toc_shown = !toc_shown;
+    g_ui_config.toc_shown = toc_shown;
+    CallSys('ui-config-set', g_ui_config);
     ApplyMdTocUI();
     if(window.MdToc && typeof window.MdToc.refreshLayout === 'function'){ window.MdToc.refreshLayout(); }
 }

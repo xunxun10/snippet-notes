@@ -346,8 +346,7 @@ function ApplyFileModeUI(){
         $("#note-nav-tabs").show();
         $(".note-only").show();
         $("#file-nav-tabs").hide();
-        // 退出文件模式：重置文件树，下次进入时默认展开
-        tree_shown = true;
+        // 退出文件模式：保留文件树展开状态的记忆，下次进入时沿用
         if(window.FileTree){ FileTree.reset(); }
     }
     ApplyFileTreeUI();

@@ -32,6 +32,18 @@ function CopyText(text){
 }
 
 
+// 鼠标悬停编辑器内链接时，在底部信息栏显示链接的实际地址；
+// 移开鼠标后保留内容，便于选择复制
+function InitLinkHrefPreview(){
+    document.addEventListener('mouseover', function(e){
+        let a = e.target && e.target.closest ? e.target.closest('#md-editor .ProseMirror a[href]') : null;
+        if(!a){ return; }
+        let href = (a.getAttribute('href') || '').trim();
+        if(!href){ return; }
+        SetBottomInfo(href);
+    });
+}
+
 $(function(){
     // 从后台获取初始数据，并初始化界面
     CallSys('get-last-note')
@@ -47,6 +59,8 @@ $(function(){
     InitTreeResizer()
     // 初始化字体可用性检测（未安装的字体在设置弹框中置灰）
     RefreshUiFontAvailability()
+    // 鼠标悬停编辑器内链接时显示实际地址
+    InitLinkHrefPreview()
 
     // #search-param-content的checkbox选中时设置toggle背景色
     $("#search-param-content input[type='checkbox']").change(function(){

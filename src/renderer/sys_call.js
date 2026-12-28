@@ -180,7 +180,14 @@ if(typeof window.electronAPI != 'undefined'){
                 let cfg = NormalizeUiConfig(v);
                 g_ui_config.font_family = cfg.font_family;
                 g_ui_config.font_size = cfg.font_size;
+                g_ui_config.tree_shown = cfg.tree_shown;
+                tree_shown = cfg.tree_shown;
+                g_ui_config.toc_shown = cfg.toc_shown;
+                toc_shown = cfg.toc_shown;
                 ApplyUiConfig();
+                ApplyFileTreeUI();
+                if(typeof ApplyMdTocUI === 'function'){ ApplyMdTocUI(); }
+                if(window.MdToc && typeof window.MdToc.refreshLayout === 'function'){ window.MdToc.refreshLayout(); }
             },
             "ui-config-open":function(v){
                 // 顶部菜单 Settings > 字体设置 触发

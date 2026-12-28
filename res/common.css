@@ -672,6 +672,18 @@ body.file-mode #last-note-board{
     padding:5px 10px;
     color: #909399;
     border-top: 1px solid #ebeef5;
+    /* 悬停链接时会在信息栏显示地址，允许选择复制；过长时可横向滚动查看 */
+    white-space: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    user-select: text;
+}
+#bottom-info::-webkit-scrollbar{
+    height: 3px;
+}
+#bottom-info::-webkit-scrollbar-thumb{
+    background: rgba(0,0,0,.12);
+    border-radius: 2px;
 }
 
 
